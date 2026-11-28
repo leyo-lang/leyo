@@ -1,7 +1,7 @@
 use crate::{error, fatal, parser::Program, warn};
 use std::collections::HashMap;
 
-#[derive(PartialEq, Clone)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum Type {
     Integer,
     Float,
@@ -73,8 +73,6 @@ impl TypedExpression {
 }
 
 pub enum TypedStatementKind {
-    None,
-    End,
     Error,
     Block(Option<String>, Vec<TypedStatement>),
     VariableDeclaration(TypedExpression, TypedExpression),
@@ -94,7 +92,7 @@ pub enum TypedStatementKind {
     ),
     Break,
     Continue,
-    Function(String, Vec<TypedExpression>, Vec<TypedStatement>),
+    Function(String, Vec<TypedExpression>, Vec<TypedStatement>, Type),
     Return(Option<TypedExpression>),
 }
 
@@ -232,25 +230,6 @@ impl Analyser {
         None
     }
 
-    fn expression_to_path(&self, expr: &crate::parser::Expression) -> Option<Vec<String>> {
-        use crate::parser::ExpressionKind::*;
-
-        Some(match &expr.k {
-            Atom(token) => vec![token.v.clone()],
-
-            NamespaceProperty(lhs, rhs) | Property(lhs, rhs) => {
-                let mut path = self.expression_to_path(lhs)?;
-                path.extend(self.expression_to_path(rhs)?);
-                path
-            }
-
-            _ => {
-                error!("Is Not Valid Path", self.source_id, expr.s, expr.e);
-                return None;
-            }
-        })
-    }
-
     fn new_object(&mut self, obj: Object) -> bool {
         if let Some(scope) = self.scopes.last_mut() {
             scope.objects.insert(obj.name.clone(), obj);
@@ -259,6 +238,63 @@ impl Analyser {
             error!("Not In Scope", self.source_id, obj.s, obj.e);
             false
         }
+    }
+
+    fn create_object(
+        &mut self,
+        mut flat_name: Vec<String>,
+        mutable: bool,
+        exported: bool,
+        t: &Type,
+        s: usize,
+        e: usize,
+    ) {
+        let last = flat_name.pop().unwrap();
+
+        let mut add_to = &mut self.scopes.last_mut().unwrap().objects;
+
+        for level in flat_name {
+            if !add_to.contains_key(&level) {
+                add_to.insert(
+                    level.clone(),
+                    Object {
+                        name: level.clone(),
+                        kind: ObjectKind::Namespace(HashMap::new()),
+                        typed: None,
+                        mutable: false,
+                        exported,
+                        usages: 0.into(),
+                        s,
+                        e,
+                    },
+                );
+            }
+
+            let Some(Object {
+                kind: ObjectKind::Namespace(namespace),
+                ..
+            }) = add_to.get_mut(&level)
+            else {
+                error!("Expected Namespace", self.source_id, s, e);
+                return;
+            };
+
+            add_to = namespace;
+        }
+
+        add_to.insert(
+            last.clone(),
+            Object {
+                name: last,
+                kind: ObjectKind::Item(t.clone()),
+                typed: Some(t.clone()),
+                mutable,
+                exported,
+                usages: 0.into(),
+                s,
+                e,
+            },
+        );
     }
 
     fn enter_scope(&mut self, name: Option<String>, exported: bool) {
@@ -527,7 +563,8 @@ impl Analyser {
                                 return TypedExpression::err();
                             }
                         }
-                        (**rett).clone()
+
+                        *rett.clone()
                     }
 
                     _ => {
@@ -637,6 +674,13 @@ impl Analyser {
                     return TypedStatement::err();
                 };
 
+                if !obj.mutable {
+                    error!(
+                        "Cannot Reassign An Immutable Object",
+                        self.source_id, statement.s, statement.e, "Consider Making This Immutable"
+                    )
+                }
+
                 match obj.kind {
                     ObjectKind::Item(t) if tvalue.t == t => {}
                     ObjectKind::Function(r) if tvalue.t == r => {}
@@ -679,16 +723,22 @@ impl Analyser {
                     tparams.push(self.analyse_expression(&param));
                 }
 
+                let mut types = Vec::new();
+                for tparam in &tparams {
+                    types.push(tparam.t.clone());
+                }
+
                 let crate::parser::StatementKind::Block(_, stmts, _) = body.k else {
                     panic!()
                 };
 
                 let (tbody, ret) = self.analyse_scope(stmts, None, false, false);
+                let ret = ret.unwrap_or(Type::Void);
 
                 self.new_object(Object {
                     name: name.clone(),
-                    kind: ObjectKind::Function(ret.clone().unwrap_or(Type::Void)),
-                    typed: ret,
+                    kind: ObjectKind::Function(ret.clone()),
+                    typed: Some(Type::Function(types, Box::new(ret.clone()))),
                     mutable: false,
                     exported,
                     usages: 0.into(),
@@ -696,7 +746,145 @@ impl Analyser {
                     e: body.e,
                 });
 
-                TypedStatementKind::Function(name, tparams, tbody)
+                TypedStatementKind::Function(name, tparams, tbody, ret)
+            }
+
+            Sk::VariableDeclaration(ref name, ref value, exported)
+            | Sk::ConstantDeclaration(ref name, ref value, exported) => {
+                let is_const = matches!(statement.k, Sk::ConstantDeclaration(..));
+                let tname = self.analyse_expression(name);
+                let tvalue = self.analyse_expression(value);
+
+                let Some(mut flat_name) = self.flatten_expr(name) else {
+                    return TypedStatement::err();
+                };
+                let last = flat_name.pop().unwrap();
+
+                if self.is_name_keyword(last.as_str()) {
+                    error!("Shadows Keyword", self.source_id, name.s, name.e)
+                }
+
+                let mut add_to = &mut self.scopes.last_mut().unwrap().objects;
+
+                for level in flat_name {
+                    if !add_to.contains_key(&level) {
+                        add_to.insert(
+                            level.clone(),
+                            Object {
+                                name: level.clone(),
+                                kind: ObjectKind::Namespace(HashMap::new()),
+                                typed: None,
+                                mutable: false,
+                                exported,
+                                usages: 0.into(),
+                                s: statement.s,
+                                e: statement.e,
+                            },
+                        );
+                    }
+
+                    let Some(Object {
+                        kind: ObjectKind::Namespace(namespace),
+                        ..
+                    }) = add_to.get_mut(&level)
+                    else {
+                        error!("Expected Namespace", self.source_id, name.s, name.e);
+                        return TypedStatement::err();
+                    };
+
+                    add_to = namespace;
+                }
+
+                if is_const && add_to.contains_key(&last) {
+                    error!(
+                        "Duplicate Constant Declaration",
+                        self.source_id, name.s, name.e
+                    );
+                    return TypedStatement::err();
+                }
+
+                add_to.insert(
+                    last.clone(),
+                    Object {
+                        name: last,
+                        kind: ObjectKind::Item(tvalue.t.clone()),
+                        typed: Some(tvalue.t.clone()),
+                        mutable: !is_const,
+                        exported,
+                        usages: 0.into(),
+                        s: statement.s,
+                        e: statement.e,
+                    },
+                );
+
+                if is_const {
+                    TypedStatementKind::ConstantDeclaration(tname, tvalue)
+                } else {
+                    TypedStatementKind::VariableDeclaration(tname, tvalue)
+                }
+            }
+
+            Sk::Evaluation(expr) => {
+                let texpr = self.analyse_expression(&expr);
+
+                TypedStatementKind::Evaluation(texpr)
+            }
+
+            Sk::Loop(cond, stmt) => {
+                let tcond = self.analyse_expression(&cond);
+
+                if tcond.t != Type::Bool {
+                    error!(
+                        "Condition Must Evaluate To Boolean",
+                        self.source_id, tcond.s, tcond.e
+                    )
+                }
+
+                let tstmt = self.analyse_statement(*stmt);
+
+                TypedStatementKind::Loop(tcond, Box::new(tstmt))
+            }
+
+            Sk::Repeat(cond, index, stmt) => {
+                let tindex = if let Some(index) = index {
+                    let Some(flat) = self.flatten_expr(&index) else {
+                        return TypedStatement::err();
+                    };
+
+                    self.create_object(flat, false, false, &Type::Integer, index.s, index.e);
+                    Some(self.analyse_expression(&index))
+                } else {
+                    None
+                };
+
+                let tcond = self.analyse_expression(&cond);
+                let tstmt = self.analyse_statement(*stmt);
+
+                if tcond.t != Type::Bool {
+                    error!(
+                        "Condition Must Evaluate To Boolean",
+                        self.source_id, tcond.s, tcond.e
+                    )
+                }
+
+                TypedStatementKind::Repeat(tcond, tindex, Box::new(tstmt))
+            }
+
+            Sk::If(cond, body, els) => {
+                let tcond = self.analyse_expression(&cond);
+
+                if tcond.t != Type::Bool {
+                    error!(
+                        "Condition Must Evaluate To Boolean",
+                        self.source_id, tcond.s, tcond.e
+                    )
+                }
+
+                let tbody = self.analyse_statement(*body);
+
+                let tels = els.map(|x| self.analyse_statement(*x));
+
+                TypedStatementKind::If(tcond, Box::new(tbody), tels.map(Box::new))
             }
 
             _ => {

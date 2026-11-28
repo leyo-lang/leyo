@@ -396,8 +396,8 @@ fn typed_ast_pretty_statement(
     let branch = if is_last { "└── " } else { "├── " };
 
     let label = match &stmt.k {
-        crate::semantic::TypedStatementKind::None => "None".to_string(),
-        crate::semantic::TypedStatementKind::End => "End".to_string(),
+        //crate::semantic::TypedStatementKind::None => "None".to_string(),
+        //crate::semantic::TypedStatementKind::End => "End".to_string(),
         crate::semantic::TypedStatementKind::Error => "Error".to_string(),
 
         crate::semantic::TypedStatementKind::Block(name, _) => match name {
@@ -420,8 +420,8 @@ fn typed_ast_pretty_statement(
         crate::semantic::TypedStatementKind::Repeat(_, _, _) => "Repeat".to_string(),
         crate::semantic::TypedStatementKind::Break => "Break".to_string(),
         crate::semantic::TypedStatementKind::Continue => "Continue".to_string(),
-        crate::semantic::TypedStatementKind::Function(name, _, _) => {
-            format!("Function: {}", name)
+        crate::semantic::TypedStatementKind::Function(name, _, _, return_value) => {
+            format!("Function -> {:?}: {}", return_value, name)
         }
         crate::semantic::TypedStatementKind::Return(_) => "Return".to_string(),
     };
@@ -475,7 +475,7 @@ fn typed_ast_pretty_statement(
             typed_ast_pretty_statement(body, &child_prefix, true, output);
         }
 
-        crate::semantic::TypedStatementKind::Function(_, params, body) => {
+        crate::semantic::TypedStatementKind::Function(_, params, body, _) => {
             for (i, param) in params.iter().enumerate() {
                 typed_ast_pretty_expression(
                     param,
