@@ -473,8 +473,14 @@ impl Lexer {
 
             '/' => {
                 match self.peek() {
-                    Some('/') => self.mode = LexerMode::LineComment,
-                    Some('*') => self.mode = LexerMode::Comment,
+                    Some('/') => {
+                        self.advance();
+                        self.mode = LexerMode::LineComment
+                    }
+                    Some('*') => {
+                        self.advance();
+                        self.mode = LexerMode::Comment
+                    }
                     Some('=') => {
                         self.push(token!(self, TokenType::DivideEquals, "/=", s));
                         self.advance()

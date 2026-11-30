@@ -14,6 +14,7 @@ pub enum Stage {
     Newlines,
     Parsing,
     PreBuild,
+    Concrete,
     None,
 }
 
@@ -81,6 +82,8 @@ pub fn parse() -> Options {
                 "prebuild" => stop_at = Stage::PreBuild,
 
                 "none" => stop_at = Stage::None,
+
+                "concrete" => stop_at = Stage::Concrete,
 
                 s => {
                     fatal!(

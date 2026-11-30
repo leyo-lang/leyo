@@ -31,3 +31,5 @@ rustc-ice-*.txt
 *.leyo
 leyo_debug/
 personal/
+.vscode
+*.log

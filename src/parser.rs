@@ -36,7 +36,7 @@ impl Expression {
     }
 }
 
-#[derive(PartialEq, Clone)]
+#[derive(PartialEq, Clone, Debug)]
 pub enum StatementKind {
     None,
     End,
@@ -55,7 +55,7 @@ pub enum StatementKind {
     Return(Option<Expression>),
 }
 
-#[derive(PartialEq, Clone)]
+#[derive(PartialEq, Clone, Debug)]
 pub struct Statement {
     pub k: StatementKind,
     pub s: usize,

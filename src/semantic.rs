@@ -1,7 +1,7 @@
 use crate::{error, fatal, parser::Program, warn};
 use std::collections::HashMap;
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Type {
     Integer,
     Float,
@@ -11,17 +11,19 @@ pub enum Type {
     Array(Box<Type>),
     Function(Vec<Type>, Box<Type>),
     Void,
+    Name,
     Unknown,
+    Unverified(usize),
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum ObjectKind {
     Function(Type),
     Namespace(HashMap<String, Object>),
     Item(Type),
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Object {
     pub name: String,
     pub kind: ObjectKind,
@@ -127,6 +129,9 @@ struct Analyser {
     result: TypedProgram,
     source_id: usize,
     scopes: Vec<Scope>,
+    queue: HashMap<String, Object>,
+    subsitutions: HashMap<usize, Type>,
+    next_sub_id: usize,
 }
 
 impl Analyser {
@@ -135,11 +140,14 @@ impl Analyser {
             result: TypedProgram::new(),
             source_id: id,
             scopes: Vec::new(),
+            queue: HashMap::new(),
+            subsitutions: HashMap::new(),
+            next_sub_id: 0,
         }
     }
 
-    fn finish(self) -> TypedProgram {
-        self.result
+    fn finish(self) -> (HashMap<usize, Type>, TypedProgram) {
+        (self.subsitutions, self.result)
     }
 
     fn is_name_keyword(&self, name: &str) -> bool {
@@ -298,9 +306,11 @@ impl Analyser {
     }
 
     fn enter_scope(&mut self, name: Option<String>, exported: bool) {
+        let mut objects = HashMap::new();
+        objects.extend(self.queue.drain());
         self.scopes.push(Scope {
             name,
-            objects: HashMap::new(),
+            objects,
             exported,
         });
     }
@@ -404,77 +414,129 @@ impl Analyser {
         }
     }
 
-    fn is_op_safe(&self, op: &crate::lexer::Token, t: &Type) -> bool {
+    fn is_op_safe(&self, op: &crate::lexer::Token, t: &Type) -> (bool, Type) {
         use crate::lexer::TokenType::*;
 
-        if *t == Type::Integer || *t == Type::Float {
-            matches!(
-                op.t,
-                Plus | PlusEquals
-                    | Minus
-                    | MinusEquals
-                    | Multiply
-                    | MultiplyEquals
-                    | Divide
-                    | DivideEquals
-                    | Exponent
-                    | ExponentEquals
-                    | Modulous
-                    | ModulousEquals
-                    | Increment
-                    | Decrement
-                    | EqualTo
-                    | NotEqualTo
-            )
+        if *t == Type::Integer {
+            match op.t {
+                Plus | PlusEquals | Minus | MinusEquals | Multiply | MultiplyEquals | Modulous
+                | ModulousEquals | Increment | Decrement => (true, Type::Integer),
+
+                Divide | DivideEquals | Exponent | ExponentEquals => (true, Type::Float),
+
+                EqualTo | NotEqualTo | GreaterThan | GreaterThanEqual | LessThan
+                | LessThanEqual => (true, Type::Bool),
+
+                _ => (false, Type::Unknown),
+            }
+        } else if *t == Type::Float {
+            match op.t {
+                Plus | PlusEquals | Minus | MinusEquals | Multiply | MultiplyEquals | Divide
+                | DivideEquals | Exponent | ExponentEquals | Modulous | ModulousEquals => {
+                    (true, Type::Float)
+                }
+
+                Increment | Decrement => (true, Type::Float),
+
+                EqualTo | NotEqualTo | GreaterThan | GreaterThanEqual | LessThan
+                | LessThanEqual => (true, Type::Bool),
+
+                _ => (false, Type::Unknown),
+            }
         } else if *t == Type::Bool {
-            matches!(
-                op.t,
-                GreaterThan
-                    | GreaterThanEqual
-                    | LessThan
-                    | LessThanEqual
-                    | EqualTo
-                    | NotEqualTo
-                    | And
-                    | Or
-                    | Xor
-                    | Not
-            )
+            match op.t {
+                And | Or | Xor => (true, Type::Bool),
+
+                EqualTo | NotEqualTo => (true, Type::Bool),
+
+                Not => (true, Type::Bool),
+
+                _ => (false, Type::Unknown),
+            }
         } else if *t == Type::String {
-            matches!(op.t, Plus | PlusEquals | EqualTo | NotEqualTo)
+            match op.t {
+                Plus | PlusEquals => (true, Type::String),
+                EqualTo | NotEqualTo => (true, Type::Bool),
+
+                _ => (false, Type::Unknown),
+            }
         } else {
-            false
+            (false, Type::Unknown)
         }
     }
 
-    fn analyse_expression(&mut self, expr: &crate::parser::Expression) -> TypedExpression {
+    fn resolve_type(&self, t: &Type) -> Type {
+        match t {
+            Type::Unverified(id) => match self.subsitutions.get(id) {
+                Some(t) => self.resolve_type(&t.clone()),
+                None => Type::Unverified(*id),
+            },
+
+            Type::Array(inner) => Type::Array(Box::new(self.resolve_type(inner))),
+
+            Type::Function(params, ret) => Type::Function(
+                params.iter().map(|p| self.resolve_type(p)).collect(),
+                Box::new(self.resolve_type(ret)),
+            ),
+
+            other => other.clone(),
+        }
+    }
+
+    fn verify(&mut self, lhs: &Type, rhs: &Type) -> Result<Type, ()> {
+        let lhs = self.resolve_type(lhs);
+        let rhs = self.resolve_type(rhs);
+
+        match (lhs, rhs) {
+            (Type::Unverified(a), Type::Unverified(b)) if a == b => Ok(Type::Unverified(a)),
+
+            (Type::Unverified(a), t) | (t, Type::Unverified(a)) => {
+                self.subsitutions.insert(a, t.clone());
+                Ok(t)
+            }
+
+            (Type::Array(a), Type::Array(b)) => Ok(Type::Array(Box::new(self.verify(&a, &b)?))),
+
+            (a, b) if a == b => Ok(a),
+
+            _ => Err(()),
+        }
+    }
+
+    fn analyse_expression(
+        &mut self,
+        expr: &crate::parser::Expression,
+        is_name: bool,
+    ) -> TypedExpression {
         use crate::parser::ExpressionKind::*;
 
         let (typed_expr_kind, typed) = match &expr.k {
             Atom(a) => {
                 let tt = match self.get_expression_type(expr) {
                     Some(t) => t,
-                    None => {
+                    None if !is_name => {
                         error!("Unknown Identifier Object", self.source_id, expr.s, expr.e);
                         return TypedExpression::err();
                     }
+                    None => Type::Name, // is name
                 };
 
                 (TypedExpressionKind::Atom(a.clone()), tt)
             }
 
             Binary(lhs, op, rhs) => {
-                let tlhs = self.analyse_expression(lhs);
-                let trhs = self.analyse_expression(rhs);
+                let tlhs = self.analyse_expression(lhs, false);
+                let trhs = self.analyse_expression(rhs, false);
 
-                if tlhs.t != trhs.t {
-                    error!("Unmatched Types", self.source_id, tlhs.s, trhs.e);
+                if self.verify(&tlhs.t, &trhs.t).is_err() {
+                    error!("Mismatched Types", self.source_id, tlhs.s, trhs.e);
                     return TypedExpression::err();
                 }
 
                 let t = tlhs.t.clone();
 
-                if !self.is_op_safe(op, &t) {
+                let (works, t) = self.is_op_safe(op, &t);
+                if !works {
                     error!(
                         "Operator Cannot Be Used On This Type",
                         self.source_id, tlhs.s, trhs.e
@@ -490,10 +552,11 @@ impl Analyser {
 
             Unary(op, rhs) => {
                 // not or minus
-                let trhs = self.analyse_expression(rhs);
+                let trhs = self.analyse_expression(rhs, false);
                 let t = trhs.t.clone();
 
-                if !self.is_op_safe(op, &t) {
+                let (works, t) = self.is_op_safe(op, &t);
+                if !works {
                     error!(
                         "Operator Cannot Be Used On This Type",
                         self.source_id, op.s, trhs.e
@@ -508,20 +571,20 @@ impl Analyser {
                 if values.is_empty() {
                     (
                         TypedExpressionKind::Array(Vec::new()),
-                        Type::Array(Box::new(Type::Unknown)),
+                        Type::Array(Box::new(Type::Void)),
                     )
                 } else {
                     let mut values = values.iter();
 
-                    let first = self.analyse_expression(values.next().unwrap()); // assume as values isnt empty
+                    let first = self.analyse_expression(values.next().unwrap(), false); // assume as values isnt empty
                     let t = first.t.clone();
 
                     let mut typed_values = Vec::from([first]);
 
                     for value in values {
-                        let new = self.analyse_expression(value);
+                        let new = self.analyse_expression(value, false);
 
-                        if new.t != t {
+                        if self.verify(&new.t, &t).is_err() {
                             error!("Incompatable Array Types", self.source_id, value.s, value.e);
                             return TypedExpression::err();
                         }
@@ -540,11 +603,11 @@ impl Analyser {
                 let ns = name.s;
                 let ne = name.e;
 
-                let tname = self.analyse_expression(name);
+                let tname = self.analyse_expression(name, false);
 
                 let mut tparams = Vec::new();
                 for param in params {
-                    tparams.push(self.analyse_expression(param));
+                    tparams.push(self.analyse_expression(param, false));
                 }
 
                 let ret = match &tname.t {
@@ -558,9 +621,8 @@ impl Analyser {
                         }
 
                         for (exp, act) in exp_p.iter().zip(&tparams) {
-                            if exp != &act.t {
+                            if self.verify(exp, &act.t).is_err() {
                                 error!("Incorrect Parameter Type", self.source_id, act.s, act.e);
-                                return TypedExpression::err();
                             }
                         }
 
@@ -577,8 +639,8 @@ impl Analyser {
             }
 
             Index(lhs, loc) => {
-                let tlhs = self.analyse_expression(lhs);
-                let tloc = self.analyse_expression(loc);
+                let tlhs = self.analyse_expression(lhs, false);
+                let tloc = self.analyse_expression(loc, false);
 
                 let data_t = match &tlhs.t {
                     Type::Array(item_t) => (**item_t).clone(),
@@ -612,8 +674,8 @@ impl Analyser {
                     }
                 };
 
-                let tlhs = self.analyse_expression(lhs);
-                let trhs = self.analyse_expression(rhs);
+                let tlhs = self.analyse_expression(lhs, false);
+                let trhs = self.analyse_expression(rhs, false);
 
                 (
                     TypedExpressionKind::Property(Box::new(tlhs), Box::new(trhs)),
@@ -630,8 +692,8 @@ impl Analyser {
                     }
                 };
 
-                let tlhs = self.analyse_expression(lhs);
-                let trhs = self.analyse_expression(rhs);
+                let tlhs = self.analyse_expression(lhs, false);
+                let trhs = self.analyse_expression(rhs, false);
 
                 (
                     TypedExpressionKind::NamespaceProperty(Box::new(tlhs), Box::new(trhs)),
@@ -656,7 +718,7 @@ impl Analyser {
 
         let typed_stmt_kind = match statement.k {
             Sk::Assignment(target, value) => {
-                let ttarget = self.analyse_expression(&target);
+                let ttarget = self.analyse_expression(&target, true);
                 if !self.is_targetable(&ttarget) {
                     error!(
                         "Item Is Not Targetable",
@@ -664,12 +726,12 @@ impl Analyser {
                     )
                 }
 
-                let tvalue = self.analyse_expression(&value);
+                let tvalue = self.analyse_expression(&value, false);
 
-                let Some(obj) = self.get_object(&value) else {
+                let Some(obj) = self.get_object(&target) else {
                     error!(
                         "No Object Found With This Name",
-                        self.source_id, tvalue.s, tvalue.e
+                        self.source_id, ttarget.s, ttarget.e
                     );
                     return TypedStatement::err();
                 };
@@ -682,8 +744,8 @@ impl Analyser {
                 }
 
                 match obj.kind {
-                    ObjectKind::Item(t) if tvalue.t == t => {}
-                    ObjectKind::Function(r) if tvalue.t == r => {}
+                    ObjectKind::Item(t) if self.verify(&tvalue.t, &t).is_ok() => {}
+                    ObjectKind::Function(r) if self.verify(&tvalue.t, &r).is_ok() => {}
                     _ => {
                         error!("Mismatched Types", self.source_id, obj.s, obj.e);
                     }
@@ -704,7 +766,7 @@ impl Analyser {
 
             Sk::Return(value) => {
                 let tvalue = if let Some(v) = value {
-                    let texpr = self.analyse_expression(&v);
+                    let texpr = self.analyse_expression(&v, false);
                     Some(texpr)
                 } else {
                     None
@@ -714,13 +776,62 @@ impl Analyser {
             }
 
             Sk::Function(name, params, body, exported) => {
+                let bodys = body.s;
+                let bodye = body.e;
+
                 if self.is_name_keyword(&name) {
                     error!("Shadows Keyword", self.source_id, statement.s, statement.e)
                 }
 
                 let mut tparams = Vec::new();
+
                 for param in params {
-                    tparams.push(self.analyse_expression(&param));
+                    let Some(mut name) = self.flatten_expr(&param) else {
+                        error!("Param Is Invalid Name", self.source_id, param.s, param.e);
+                        return TypedStatement::err();
+                    };
+
+                    if name.len() != 1 {
+                        error!(
+                            "Params Must Be A Single Identifier",
+                            self.source_id, param.s, param.e
+                        );
+                        return TypedStatement::err();
+                    }
+
+                    let name = std::mem::take(&mut name[0]);
+
+                    if self.is_name_keyword(&name) {
+                        error!("Shadows Keyword", self.source_id, param.s, param.e);
+                    }
+
+                    let id = self.next_sub_id;
+                    self.next_sub_id += 1;
+
+                    let obj = Object {
+                        name: name.clone(),
+                        kind: ObjectKind::Item(Type::Unverified(id)),
+                        typed: Some(Type::Unverified(id)),
+                        mutable: true,
+                        exported: false,
+                        usages: 0.into(),
+                        s: param.s,
+                        e: param.e,
+                    };
+
+                    self.queue.insert(name, obj);
+
+                    let token = match &param.k {
+                        crate::parser::ExpressionKind::Atom(token) => token.clone(),
+                        _ => return TypedStatement::err(),
+                    };
+
+                    tparams.push(TypedExpression::new(
+                        Type::Unverified(id),
+                        TypedExpressionKind::Atom(token),
+                        param.s,
+                        param.e,
+                    ));
                 }
 
                 let mut types = Vec::new();
@@ -728,8 +839,9 @@ impl Analyser {
                     types.push(tparam.t.clone());
                 }
 
-                let crate::parser::StatementKind::Block(_, stmts, _) = body.k else {
-                    panic!()
+                let stmts = match body.k {
+                    crate::parser::StatementKind::Block(_, stmts, _) => stmts,
+                    _ => Vec::from([*body]),
                 };
 
                 let (tbody, ret) = self.analyse_scope(stmts, None, false, false);
@@ -742,8 +854,8 @@ impl Analyser {
                     mutable: false,
                     exported,
                     usages: 0.into(),
-                    s: body.s,
-                    e: body.e,
+                    s: bodys,
+                    e: bodye,
                 });
 
                 TypedStatementKind::Function(name, tparams, tbody, ret)
@@ -752,8 +864,8 @@ impl Analyser {
             Sk::VariableDeclaration(ref name, ref value, exported)
             | Sk::ConstantDeclaration(ref name, ref value, exported) => {
                 let is_const = matches!(statement.k, Sk::ConstantDeclaration(..));
-                let tname = self.analyse_expression(name);
-                let tvalue = self.analyse_expression(value);
+                let tname = self.analyse_expression(name, true);
+                let tvalue = self.analyse_expression(value, false);
 
                 let Some(mut flat_name) = self.flatten_expr(name) else {
                     return TypedStatement::err();
@@ -825,13 +937,13 @@ impl Analyser {
             }
 
             Sk::Evaluation(expr) => {
-                let texpr = self.analyse_expression(&expr);
+                let texpr = self.analyse_expression(&expr, false);
 
                 TypedStatementKind::Evaluation(texpr)
             }
 
             Sk::Loop(cond, stmt) => {
-                let tcond = self.analyse_expression(&cond);
+                let tcond = self.analyse_expression(&cond, false);
 
                 if tcond.t != Type::Bool {
                     error!(
@@ -852,12 +964,12 @@ impl Analyser {
                     };
 
                     self.create_object(flat, false, false, &Type::Integer, index.s, index.e);
-                    Some(self.analyse_expression(&index))
+                    Some(self.analyse_expression(&index, true))
                 } else {
                     None
                 };
 
-                let tcond = self.analyse_expression(&cond);
+                let tcond = self.analyse_expression(&cond, false);
                 let tstmt = self.analyse_statement(*stmt);
 
                 if tcond.t != Type::Bool {
@@ -871,7 +983,7 @@ impl Analyser {
             }
 
             Sk::If(cond, body, els) => {
-                let tcond = self.analyse_expression(&cond);
+                let tcond = self.analyse_expression(&cond, false);
 
                 if tcond.t != Type::Bool {
                     error!(
@@ -921,15 +1033,19 @@ impl Analyser {
             let t = self.analyse_statement(stmt);
 
             if let TypedStatementKind::Return(ref rs) = t.k {
-                let worked = match ret_type {
-                    Some(ref t) => rs.as_ref().is_some_and(|x| &x.t == t),
-                    None => {
-                        if let Some(t) = rs {
-                            ret_type = Some(t.t.clone())
-                        } else {
-                            ret_type = Some(Type::Void)
-                        }
+                let actual = rs.as_ref().map(|x| x.t.clone()).unwrap_or(Type::Void);
 
+                let worked = match ret_type {
+                    Some(ref expected) => match self.verify(expected, &actual) {
+                        Ok(t) => {
+                            ret_type = Some(t);
+                            true
+                        }
+                        Err(_) => false,
+                    },
+
+                    None => {
+                        ret_type = Some(actual);
                         true
                     }
                 };
@@ -937,7 +1053,7 @@ impl Analyser {
                 if !worked {
                     error!("Mismatched Return Types", self.source_id, t.s, t.e)
                 }
-            }
+            };
 
             result.push(t);
         }
@@ -962,7 +1078,7 @@ impl Analyser {
     }
 }
 
-pub fn analyse(program: Program, id: usize) -> TypedProgram {
+pub fn analyse(program: Program, id: usize) -> (HashMap<usize, Type>, TypedProgram) {
     let mut analyser = Analyser::new(id);
     analyser.result = analyser.analyse_program(program);
     analyser.finish()

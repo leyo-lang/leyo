@@ -258,7 +258,9 @@ fn type_pretty(ty: &crate::semantic::Type) -> String {
         crate::semantic::Type::String => "string".to_string(),
         crate::semantic::Type::Character => "character".to_string(),
         crate::semantic::Type::Void => "void".to_string(),
+        crate::semantic::Type::Name => "name".to_string(),
         crate::semantic::Type::Unknown => "unknown".to_string(),
+        crate::semantic::Type::Unverified(x) => format!("unverified {x}"),
         crate::semantic::Type::Array(inner) => format!("[{}]", type_pretty(inner)),
         crate::semantic::Type::Function(params, result) => {
             let params = params

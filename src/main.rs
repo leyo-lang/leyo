@@ -1,6 +1,7 @@
 use std::time::Instant;
 
 mod cli;
+mod concrete;
 mod debug;
 mod errors;
 mod lexer;
@@ -147,11 +148,11 @@ fn pipeline(o: &cli::Options, filepath: &String) {
     if o.debug.semantic {
         debug::logging::write_to(
             "semantic_result",
-            &debug::printing::typed_ast_pretty_print(&semantic_result),
+            &debug::printing::typed_ast_pretty_print(&semantic_result.1),
         );
     }
 
-    output_timings(o, filepath, "semantic", start, split);
+    output_timings(o, filepath, "Semantic", start, split);
 
     if errors::has_errors() {
         fatal!("Errors Found After Semantic")
@@ -162,6 +163,36 @@ fn pipeline(o: &cli::Options, filepath: &String) {
             errors::print_all();
         }
         return;
+    }
+
+    let split = Instant::now();
+
+    let concrete_result = concrete::concrete(semantic_result.1, semantic_result.0);
+
+    if o.debug.concrete {
+        debug::logging::write_to(
+            "concrete_result",
+            &debug::printing::typed_ast_pretty_print(&concrete_result),
+        );
+    }
+
+    output_timings(o, filepath, "Concrete", start, split);
+
+    if errors::has_errors() {
+        fatal!("Errors Found After Concrete")
+    }
+
+    if o.stop_at == cli::Stage::PreBuild {
+        if errors::has_any() {
+            errors::print_all();
+        }
+        return;
+    }
+
+    // finish
+
+    if errors::has_any() {
+        errors::print_all();
     }
 
     if o.debug.time {

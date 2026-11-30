@@ -11,19 +11,6 @@ pub enum Severity {
     Fatal,
 }
 
-impl std::fmt::Display for Severity {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let severity = match self {
-            Severity::Error => "\x1b[1;38;2;239;68;68mERROR\x1b[0m",
-            Severity::Warning => "\x1b[1;38;2;245;158;11mWARNING\x1b[0m",
-            Severity::Info => "\x1b[1;38;2;59;130;246mINFO\x1b[0m",
-            Severity::Fatal => "\x1b[1;38;2;220;38;38mFATAL\x1b[0m",
-        };
-
-        write!(f, "{severity}")
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct Diagnostic {
     pub severity: Severity,
@@ -42,6 +29,9 @@ pub struct SourceFile {
     pub path: Option<String>,
     pub source: String,
 }
+
+const MAX_TERMINAL_DIAGNOSTICS: usize = 20;
+const ERROR_REPORT_FILE: &str = "leyo-errors.log";
 
 static ERRORS: OnceLock<Mutex<Vec<Diagnostic>>> = OnceLock::new();
 static SOURCES: OnceLock<Mutex<Vec<SourceFile>>> = OnceLock::new();
@@ -136,7 +126,7 @@ pub fn instant_info(
         help: help.map(String::from),
     };
 
-    print_diagnostic(&diagnostic);
+    print_diagnostic(&diagnostic, &mut std::io::stdout(), true);
 
     use std::io::Write;
     let _ = std::io::stdout().flush();
@@ -285,19 +275,42 @@ fn display_width(s: &str) -> usize {
     s.chars().map(char_width).sum()
 }
 
-fn print_diagnostic(diagnostic: &Diagnostic) {
-    println!("{}: {}", diagnostic.severity, diagnostic.message);
+fn severity_color(severity: &Severity, colors: bool) -> &'static str {
+    if !colors {
+        return "";
+    }
+
+    match severity {
+        Severity::Error => "\x1b[1;38;2;239;68;68m",
+        Severity::Warning => "\x1b[1;38;2;245;158;11m",
+        Severity::Info => "\x1b[1;38;2;59;130;246m",
+        Severity::Fatal => "\x1b[1;38;2;220;38;38m",
+    }
+}
+
+fn print_diagnostic<W: std::io::Write>(diagnostic: &Diagnostic, out: &mut W, colors: bool) {
+    let reset = if colors { "\x1b[0m" } else { "" };
+    let color = severity_color(&diagnostic.severity, colors);
+
+    let _ = writeln!(
+        out,
+        "{}{}{}: {}",
+        color,
+        format!("{:?}", diagnostic.severity).to_uppercase(),
+        reset,
+        diagnostic.message
+    );
 
     let Some(file_id) = diagnostic.file_id else {
         if let Some(help) = &diagnostic.help {
-            println!("  = help: {}", help);
+            let _ = writeln!(out, "  = help: {}", help);
         }
         return;
     };
 
     let Some(source) = get_source(file_id) else {
         if let Some(help) = &diagnostic.help {
-            println!("  = help: {}", help);
+            let _ = writeln!(out, "  = help: {}", help);
         }
         return;
     };
@@ -322,52 +335,121 @@ fn print_diagnostic(diagnostic: &Diagnostic) {
     let start_byte = char_to_byte(start);
     let end_byte = char_to_byte(end);
 
-    let line_start = source.source[..start_byte].rfind('\n').map_or(0, |i| i + 1);
+    let start_line_start = source.source[..start_byte].rfind('\n').map_or(0, |i| i + 1);
 
-    let line_end = source.source[end_byte..]
-        .find('\n')
-        .map_or(source.source.len(), |i| end_byte + i);
+    let last_byte = if end_byte > start_byte {
+        end_byte - 1
+    } else {
+        end_byte
+    };
 
-    let line = &source.source[line_start..line_end];
+    let end_line_start = source.source[..last_byte].rfind('\n').map_or(0, |i| i + 1);
 
-    let line_number = source.source[..line_start].matches('\n').count() + 1;
+    let start_line = source.source[..start_line_start].matches('\n').count() + 1;
 
-    let row = source.source[line_start..start_byte].chars().count() + 1;
+    let end_line = source.source[..end_line_start].matches('\n').count() + 1;
 
-    println!(" --> {}:{}:{}", source.name, line_number, row);
-    println!("{:4} | {}", line_number, line);
+    let column = source.source[start_line_start..start_byte].chars().count() + 1;
 
-    let prefix = &source.source[line_start..start_byte];
-    let highlighted = &source.source[start_byte..end_byte];
+    let _ = writeln!(out, " --> {}:{}:{}", source.name, start_line, column);
 
-    let prefix_width = display_width(prefix);
-    let underline_width = display_width(highlighted).max(1);
+    let mut line_start = start_line_start;
 
-    println!(
-        "     | {}{}",
-        " ".repeat(prefix_width),
-        "^".repeat(underline_width)
-    );
+    for line_number in start_line..=end_line {
+        let line_end = source.source[line_start..]
+            .find('\n')
+            .map_or(source.source.len(), |i| line_start + i);
 
-    if let Some(help) = &diagnostic.help {
-        println!("     = help: {}", help.to_lowercase());
+        let line = &source.source[line_start..line_end];
+
+        let span_start = if line_number == start_line {
+            start_byte
+        } else {
+            line_start
+        };
+
+        let span_end = if line_number == end_line {
+            end_byte.min(line_end)
+        } else {
+            line_end
+        };
+
+        let prefix = &source.source[line_start..span_start];
+        let highlighted = &source.source[span_start..span_end];
+
+        let prefix_width = display_width(prefix);
+        let underline_width = display_width(highlighted).max(1);
+
+        let _ = writeln!(out, "{:4} | {}", line_number, line);
+
+        let _ = writeln!(
+            out,
+            "     | {}{}{}{}",
+            " ".repeat(prefix_width),
+            color,
+            "^".repeat(underline_width),
+            reset
+        );
+
+        line_start = line_end.saturating_add(1);
     }
-
-    println!();
 }
 
 pub fn print_all() {
     let mut diagnostics = get();
 
-    diagnostics.sort_by_key(|d| match d.severity {
-        Severity::Fatal => 0,
-        Severity::Error => 1,
-        Severity::Warning => 2,
-        Severity::Info => 3,
+    diagnostics.sort_by_key(|d| match d.file_id.and_then(get_source) {
+        Some(source) => (source.name, 0usize, d.start),
+        None => (String::new(), 1usize, d.start),
     });
 
+    if diagnostics.len() > MAX_TERMINAL_DIAGNOSTICS {
+        let mut output = Vec::new();
+
+        for diagnostic in &diagnostics {
+            print_diagnostic(diagnostic, &mut output, false);
+        }
+
+        match std::fs::write(ERROR_REPORT_FILE, &output) {
+            Ok(()) => {
+                let errors = diagnostics
+                    .iter()
+                    .filter(|d| matches!(d.severity, Severity::Error | Severity::Fatal))
+                    .count();
+
+                let warnings = diagnostics
+                    .iter()
+                    .filter(|d| d.severity == Severity::Warning)
+                    .count();
+
+                println!(
+                    "Found {} diagnostics ({} errors, {} warnings)",
+                    diagnostics.len(),
+                    errors,
+                    warnings
+                );
+
+                println!();
+                println!("Full report written to:");
+                println!("  {}", ERROR_REPORT_FILE);
+            }
+
+            Err(e) => {
+                eprintln!("Could not write diagnostic report: {}", e);
+
+                for diagnostic in &diagnostics {
+                    print_diagnostic(diagnostic, &mut std::io::stdout(), true);
+                }
+            }
+        }
+
+        return;
+    }
+
+    let mut stdout = std::io::stdout();
+
     for diagnostic in &diagnostics {
-        print_diagnostic(diagnostic);
+        print_diagnostic(diagnostic, &mut stdout, true);
     }
 }
 
