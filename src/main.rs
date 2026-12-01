@@ -1,13 +1,7 @@
 use std::time::Instant;
 
-mod cli;
-mod concrete;
-mod debug;
-mod errors;
-mod lexer;
-mod newlines;
-mod parser;
-mod semantic;
+use leyo::{cli, concrete, debug, errors, lexer, newlines, parser, semantic};
+use leyo::{fatal, instant_info};
 
 #[derive(Clone)]
 struct FileData {
