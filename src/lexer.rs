@@ -1,6 +1,6 @@
 use crate::{error, fatal};
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq, Clone, Copy)]
 pub enum TokenType {
     Unknown,
     Eof,

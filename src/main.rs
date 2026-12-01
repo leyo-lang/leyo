@@ -167,7 +167,7 @@ fn pipeline(o: &cli::Options, filepath: &String) {
 
     let split = Instant::now();
 
-    let concrete_result = concrete::concrete(semantic_result.1, semantic_result.0);
+    let concrete_result = concrete::concrete(semantic_result.1, semantic_result.0, filedata.id);
 
     if o.debug.concrete {
         debug::logging::write_to(

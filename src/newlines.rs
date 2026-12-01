@@ -48,12 +48,7 @@ pub fn newlines(tokens: LexerResult, source_id: usize) -> LexerResult {
     let mut result = LexerResult::new();
     let mut in_brackets = 0u16;
     let mut ends_in_newline = false;
-    let mut last = Token {
-        t: tt::Unknown,
-        v: String::new(),
-        s: 0,
-        e: 0,
-    };
+    let mut last = tt::Unknown;
 
     let mut iter = tokens.into_iter().peekable();
 
@@ -71,7 +66,7 @@ pub fn newlines(tokens: LexerResult, source_id: usize) -> LexerResult {
                     in_brackets = in_brackets.saturating_sub(1);
                 }
                 tt::Eof => {
-                    if last.t != Semicolon && can_end_statement(&last.t) {
+                    if last != Semicolon && can_end_statement(&last) {
                         result.push(Token {
                             t: Semicolon,
                             v: "\n".to_string(),
@@ -80,7 +75,7 @@ pub fn newlines(tokens: LexerResult, source_id: usize) -> LexerResult {
                         });
                     }
 
-                    if !ends_in_newline && last.t != tt::Unknown {
+                    if !ends_in_newline && last != tt::Unknown {
                         warn!(
                             "Stream Should End In Newline",
                             source_id,
@@ -94,7 +89,7 @@ pub fn newlines(tokens: LexerResult, source_id: usize) -> LexerResult {
             }
 
             ends_in_newline = false;
-            last = token.clone();
+            last = token.t;
             result.push(token);
             continue;
         }
@@ -104,13 +99,13 @@ pub fn newlines(tokens: LexerResult, source_id: usize) -> LexerResult {
         if in_brackets != 0 {
             continue;
         }
-        if last.t == tt::Semicolon {
+        if last == tt::Semicolon {
             continue;
         }
-        if last.t == tt::Newline {
+        if last == tt::Newline {
             continue;
         }
-        if !can_end_statement(&last.t) {
+        if !can_end_statement(&last) {
             continue;
         }
         if iter
@@ -120,7 +115,7 @@ pub fn newlines(tokens: LexerResult, source_id: usize) -> LexerResult {
             continue;
         }
 
-        last = token.clone();
+        last = token.t;
         result.push(Token {
             t: tt::Semicolon,
             v: "\n".to_string(),
