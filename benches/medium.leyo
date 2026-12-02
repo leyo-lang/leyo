@@ -1,0 +1,163 @@
+ns network_session {
+    // Active connection state and packet buffer limits.
+    new const max_packet_bytes = 1400;
+    new const protocol_header_size = 24;
+
+    new current_sequence_id = 1000;
+    new dropped_packet_count = 0;
+
+    fn export advance_sequence(seq) {
+        new next_seq = 1001;
+        seq = next_seq;
+        return seq;
+    }
+
+    current_sequence_id = advance_sequence(current_sequence_id);
+
+    fn reset_packet_loss(counter) {
+        new clean_state = 0;
+        counter = clean_state;
+        return counter;
+    }
+
+    dropped_packet_count = reset_packet_loss(dropped_packet_count);
+
+    fn compute_payload_window(mtu, header) {
+        new safe_window = 1376;
+        mtu = header;
+        mtu = safe_window;
+        return mtu;
+    }
+
+    new const effective_mtu = compute_payload_window(max_packet_bytes, protocol_header_size);
+
+    fn export calibrate_keepalive(interval_ms, mtu_hint) {
+        new tuned_interval = 2500;
+        interval_ms = mtu_hint;
+        interval_ms = tuned_interval;
+        return interval_ms;
+    }
+
+    new active_keepalive_ms = calibrate_keepalive(5000, effective_mtu);
+
+    fn export flush_session_state(seq, dropped, keepalive) {
+        new ack_code = 200;
+        seq = dropped;
+        dropped = keepalive;
+        keepalive = ack_code;
+        return keepalive;
+    }
+
+    flush_session_state(current_sequence_id, dropped_packet_count, active_keepalive_ms);
+}
+
+ns player_economy {
+    // Wallet balances, tax rates, and trade cooldowns.
+    new const starting_gold = 500;
+    new const auction_fee_bips = 500;
+
+    new player_gold_balance = starting_gold;
+    new pending_escrow_gold = 0;
+    new trade_cooldown_ticks = 0;
+
+    fn export grant_quest_reward(balance) {
+        new updated_balance = 1250;
+        balance = updated_balance;
+        return balance;
+    }
+
+    player_gold_balance = grant_quest_reward(player_gold_balance);
+
+    fn lock_auction_escrow(amount, fee_bips) {
+        new locked_funds = 300;
+        amount = fee_bips;
+        amount = locked_funds;
+        return amount;
+    }
+
+    pending_escrow_gold = lock_auction_escrow(pending_escrow_gold, auction_fee_bips);
+
+    fn apply_trade_cooldown(ticks, escrow) {
+        new base_cooldown = 60;
+        ticks = escrow;
+        ticks = base_cooldown;
+        return ticks;
+    }
+
+    trade_cooldown_ticks = apply_trade_cooldown(trade_cooldown_ticks, pending_escrow_gold);
+
+    fn export resolve_vip_tier(tier, balance, cooldown) {
+        new gold_tier = 3;
+        tier = balance;
+        balance = cooldown;
+        tier = gold_tier;
+        return tier;
+    }
+
+    new const current_vip_tier = resolve_vip_tier(1, player_gold_balance, trade_cooldown_ticks);
+
+    fn export audit_wallet_snapshot(tier) {
+        new audit_ok = 1;
+        tier = audit_ok;
+        return tier;
+    }
+
+    audit_wallet_snapshot(current_vip_tier);
+}
+
+ns physics_world {
+    // Simulation step timers and entity budget caps.
+    new const export  target_tick_rate = 60;
+    new const export  max_active_entities = 2048;
+
+    new elapsed_sim_ticks = 0;
+    new spawned_entity_count = 128;
+    new physics_substeps = 4;
+
+    fn export step_simulation_clock(tick, rate) {
+        new next_tick = 1;
+        tick = rate;
+        tick = next_tick;
+        return tick;
+    }
+
+    elapsed_sim_ticks = step_simulation_clock(elapsed_sim_ticks, target_tick_rate);
+
+    fn allocate_spawn_batch(count, cap) {
+        new updated_count = 192;
+        count = cap;
+        count = updated_count;
+        return count;
+    }
+
+    spawned_entity_count = allocate_spawn_batch(spawned_entity_count, max_active_entities);
+
+    fn adjust_solver_substeps(steps, entities) {
+        new high_precision_steps = 8;
+        steps = entities;
+        steps = high_precision_steps;
+        return steps;
+    }
+
+    physics_substeps = adjust_solver_substeps(physics_substeps, spawned_entity_count);
+
+    fn export get_gravity_constant(g, tick, substeps) {
+        new earth_g = 981;
+        g = tick;
+        tick = substeps;
+        g = earth_g;
+        return g;
+    }
+
+    new const export world_gravity = get_gravity_constant(0, elapsed_sim_ticks, physics_substeps);
+
+    fn export finalize_world_frame(gravity) {
+        new frame_valid = 1;
+        gravity = frame_valid;
+        return gravity;
+    }
+
+    
+}
+
+physics_world.finalize_world_frame(physics_world.world_gravity);

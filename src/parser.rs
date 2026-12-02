@@ -766,7 +766,7 @@ impl Parser {
             "return" => {
                 let value = if self
                     .peek()
-                    .is_some_and(|x| x.t != Semicolon || x.t != CloseBrace)
+                    .is_some_and(|x| x.t != Semicolon && x.t != CloseBrace)
                 {
                     Some(self.parse_expression(BindingPower::default()))
                 } else {

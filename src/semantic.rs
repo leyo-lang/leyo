@@ -123,6 +123,7 @@ pub struct Scope {
     pub name: Option<String>,
     pub exported: bool,
     pub objects: HashMap<String, Object>,
+    pub is_global: bool,
 }
 
 struct Analyser {
@@ -195,44 +196,33 @@ impl Analyser {
         Some(result)
     }
 
-    fn get_object(&self, expr: &crate::parser::Expression) -> Option<Object> {
+    fn get_object(&self, expr: &crate::parser::Expression) -> Option<&Object> {
         let path = self.flatten_expr(expr)?;
-        let mut flat = path.iter().rev();
-
-        let first = flat.next()?;
+        let (first, rest) = path.split_first()?;
 
         for scope in self.scopes.iter().rev() {
             let Some(mut obj) = scope.objects.get(first) else {
                 continue;
             };
 
-            loop {
-                obj.usages.set(obj.usages.get().saturating_add(1));
+            obj.usages.update(|x| x.saturating_add(1));
 
-                match &obj.kind {
-                    ObjectKind::Item(_) | ObjectKind::Function(_) => {
-                        if flat.next().is_some() {
-                            error!("Does Not Have Further Fields", self.source_id, obj.s, obj.e);
-                            return None;
-                        }
+            for next in rest {
+                let ObjectKind::Namespace(children) = &obj.kind else {
+                    error!("Does Not Have Further Fields", self.source_id, obj.s, obj.e);
+                    return None;
+                };
 
-                        return Some(obj.clone());
-                    }
+                let Some(child) = children.get(next) else {
+                    error!("Does Not Contain This Field", self.source_id, obj.s, obj.e);
+                    return None;
+                };
 
-                    ObjectKind::Namespace(children) => {
-                        let Some(next) = flat.next() else {
-                            return Some(obj.clone());
-                        };
-
-                        let Some(child) = children.get(next) else {
-                            error!("Does Not Contain This Field", self.source_id, obj.s, obj.e);
-                            return None;
-                        };
-
-                        obj = child;
-                    }
-                }
+                obj = child;
+                obj.usages.update(|x| x.saturating_add(1));
             }
+
+            return Some(obj);
         }
 
         None
@@ -305,13 +295,14 @@ impl Analyser {
         );
     }
 
-    fn enter_scope(&mut self, name: Option<String>, exported: bool) {
+    fn enter_scope(&mut self, name: Option<String>, exported: bool, is_global: bool) {
         let mut objects = HashMap::new();
         objects.extend(self.queue.drain());
         self.scopes.push(Scope {
             name,
             objects,
             exported,
+            is_global,
         });
     }
 
@@ -328,7 +319,14 @@ impl Analyser {
         for (n, obj) in scp_objs {
             if obj.exported {
                 if !allow_exports {
-                    warn!("Exports Are Disallowed Here", self.source_id, obj.s, obj.e);
+                    if scp.is_global {
+                        warn!(
+                            "Exports Are Disallowed Here",
+                            self.source_id, obj.s, obj.e, "check if this is a double export"
+                        );
+                    } else {
+                        warn!("Exports Are Disallowed Here", self.source_id, obj.s, obj.e);
+                    }
                     continue;
                 }
                 if name.is_some() {
@@ -340,8 +338,13 @@ impl Analyser {
                 continue;
             }
 
-            if obj.usages.get() == 0 {
-                warn!("Unused Object", self.source_id, obj.s, obj.e)
+            let has_exports = matches!(
+                &obj.kind,
+                ObjectKind::Namespace(children) if !children.is_empty()
+            );
+
+            if obj.usages.get() == 0 && !has_exports {
+                warn!("Unused Object", self.source_id, obj.s, obj.e);
             }
         }
 
@@ -356,7 +359,7 @@ impl Analyser {
                 name.clone(),
                 Object {
                     name,
-                    kind: ObjectKind::Namespace(HashMap::new()),
+                    kind: ObjectKind::Namespace(add_to),
                     typed: None,
                     mutable: false,
                     exported: scp.exported,
@@ -395,7 +398,7 @@ impl Analyser {
                     "nil" => Some(Type::Void),
                     _ => self
                         .get_object(expr)
-                        .map(|obj| obj.typed.unwrap_or(Type::Unknown)),
+                        .map(|obj| obj.typed.clone().unwrap_or(Type::Unknown)),
                 },
 
                 crate::lexer::TokenType::Integer => Some(Type::Integer),
@@ -408,7 +411,7 @@ impl Analyser {
 
             Property(_, _) | NamespaceProperty(_, _) => self
                 .get_object(expr)
-                .map(|obj| obj.typed.unwrap_or(Type::Unknown)),
+                .map(|obj| obj.typed.clone().unwrap_or(Type::Unknown)),
 
             _ => None,
         }
@@ -603,6 +606,11 @@ impl Analyser {
                 let ns = name.s;
                 let ne = name.e;
 
+                let Some(_) = self.get_object(name) else {
+                    error!("Unknown Function", self.source_id, ns, ne);
+                    return TypedExpression::err();
+                };
+
                 let tname = self.analyse_expression(name, false);
 
                 let mut tparams = Vec::new();
@@ -622,7 +630,23 @@ impl Analyser {
 
                         for (exp, act) in exp_p.iter().zip(&tparams) {
                             if self.verify(exp, &act.t).is_err() {
-                                error!("Incorrect Parameter Type", self.source_id, act.s, act.e);
+                                if let Type::Unverified(_) = exp {
+                                    error!(
+                                        "Incorrect Parameter Type",
+                                        self.source_id,
+                                        act.s,
+                                        act.e,
+                                        format!("is {:#?}", act.t).as_str()
+                                    );
+                                } else {
+                                    error!(
+                                        "Incorrect Parameter Type",
+                                        self.source_id,
+                                        act.s,
+                                        act.e,
+                                        format!("is {:#?}, should be {:#?}", act.t, exp).as_str()
+                                    );
+                                }
                             }
                         }
 
@@ -675,7 +699,7 @@ impl Analyser {
                 };
 
                 let tlhs = self.analyse_expression(lhs, false);
-                let trhs = self.analyse_expression(rhs, false);
+                let trhs = self.analyse_expression(rhs, true);
 
                 (
                     TypedExpressionKind::Property(Box::new(tlhs), Box::new(trhs)),
@@ -693,7 +717,7 @@ impl Analyser {
                 };
 
                 let tlhs = self.analyse_expression(lhs, false);
-                let trhs = self.analyse_expression(rhs, false);
+                let trhs = self.analyse_expression(rhs, true);
 
                 (
                     TypedExpressionKind::NamespaceProperty(Box::new(tlhs), Box::new(trhs)),
@@ -743,11 +767,19 @@ impl Analyser {
                     )
                 }
 
-                match obj.kind {
-                    ObjectKind::Item(t) if self.verify(&tvalue.t, &t).is_ok() => {}
-                    ObjectKind::Function(r) if self.verify(&tvalue.t, &r).is_ok() => {}
+                let expected_type = match &obj.kind {
+                    ObjectKind::Item(t) => Some(t.clone()),
+                    ObjectKind::Function(r) => Some(r.clone()),
+                    ObjectKind::Namespace(_) => None,
+                };
+
+                let obj_s = obj.s;
+                let obj_e = obj.e;
+
+                match expected_type {
+                    Some(expected) if self.verify(&tvalue.t, &expected).is_ok() => {}
                     _ => {
-                        error!("Mismatched Types", self.source_id, obj.s, obj.e);
+                        error!("Mismatched Types", self.source_id, obj_s, obj_e);
                     }
                 }
 
@@ -756,7 +788,7 @@ impl Analyser {
 
             Sk::Block(name, stmts, exported) => TypedStatementKind::Block(
                 name.clone(),
-                self.analyse_scope(stmts, name.clone(), exported, name.is_some())
+                self.analyse_scope(stmts, name.clone(), exported, name.is_some(), false)
                     .0,
             ),
 
@@ -844,7 +876,7 @@ impl Analyser {
                     _ => Vec::from([*body]),
                 };
 
-                let (tbody, ret) = self.analyse_scope(stmts, None, false, false);
+                let (tbody, ret) = self.analyse_scope(stmts, None, false, false, false);
                 let ret = ret.unwrap_or(Type::Void);
 
                 self.new_object(Object {
@@ -1017,6 +1049,7 @@ impl Analyser {
         name: Option<String>,
         exported: bool,
         allow_exports: bool,
+        is_global: bool,
     ) -> (Vec<TypedStatement>, Option<Type>) {
         let mut result = Vec::new();
 
@@ -1025,7 +1058,7 @@ impl Analyser {
         }
 
         let amount_on_enter = self.scopes.len();
-        self.enter_scope(name, exported);
+        self.enter_scope(name, exported, is_global);
 
         let mut ret_type = None;
 
@@ -1070,7 +1103,8 @@ impl Analyser {
     }
 
     fn analyse_program(&mut self, program: Program) -> TypedProgram {
-        let (res, ret) = self.analyse_scope(program, Some("global".to_string()), false, false);
+        let (res, ret) =
+            self.analyse_scope(program, Some("global".to_string()), false, false, true);
         if ret.is_some() {
             fatal!("Cannot Return From Program", source: self.source_id)
         }

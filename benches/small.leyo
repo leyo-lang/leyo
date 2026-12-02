@@ -1,0 +1,11 @@
+fn hello() {
+    return "Hi Guys!"
+}
+
+fn greet(name) {
+    new better_name = name
+    return better_name
+}
+
+new result = greet(hello())
+greet(result)

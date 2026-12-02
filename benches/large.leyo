@@ -1,0 +1,1022 @@
+// Large, valid semantic-analysis benchmark fixture.
+
+ns workload_00 {
+    new const GROUP_ID = 0;
+
+    fn export calculate_00() {
+        new input_a = 2;
+        new input_b = 3;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 0;
+        return result;
+    }
+
+    fn export calculate_01() {
+        new input_a = 3;
+        new input_b = 4;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 1;
+        return result;
+    }
+
+    fn export calculate_02() {
+        new input_a = 4;
+        new input_b = 5;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 2;
+        return result;
+    }
+
+    fn export calculate_03() {
+        new input_a = 5;
+        new input_b = 6;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 3;
+        return result;
+    }
+
+    fn export calculate_04() {
+        new input_a = 6;
+        new input_b = 7;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 4;
+        return result;
+    }
+
+    fn export calculate_05() {
+        new input_a = 7;
+        new input_b = 8;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 5;
+        return result;
+    }
+
+    fn export calculate_06() {
+        new input_a = 8;
+        new input_b = 9;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 6;
+        return result;
+    }
+
+    fn export calculate_07() {
+        new input_a = 9;
+        new input_b = 10;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 7;
+        return result;
+    }
+
+}
+
+ns workload_01 {
+    new const GROUP_ID = 1;
+
+    fn export calculate_00() {
+        new input_a = 10;
+        new input_b = 3;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 0;
+        return result;
+    }
+
+    fn export calculate_01() {
+        new input_a = 11;
+        new input_b = 4;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 1;
+        return result;
+    }
+
+    fn export calculate_02() {
+        new input_a = 12;
+        new input_b = 5;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 2;
+        return result;
+    }
+
+    fn export calculate_03() {
+        new input_a = 13;
+        new input_b = 6;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 3;
+        return result;
+    }
+
+    fn export calculate_04() {
+        new input_a = 14;
+        new input_b = 7;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 4;
+        return result;
+    }
+
+    fn export calculate_05() {
+        new input_a = 15;
+        new input_b = 8;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 5;
+        return result;
+    }
+
+    fn export calculate_06() {
+        new input_a = 16;
+        new input_b = 9;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 6;
+        return result;
+    }
+
+    fn export calculate_07() {
+        new input_a = 17;
+        new input_b = 10;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 7;
+        return result;
+    }
+
+}
+
+ns workload_02 {
+    new const GROUP_ID = 2;
+
+    fn export calculate_00() {
+        new input_a = 18;
+        new input_b = 3;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 0;
+        return result;
+    }
+
+    fn export calculate_01() {
+        new input_a = 19;
+        new input_b = 4;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 1;
+        return result;
+    }
+
+    fn export calculate_02() {
+        new input_a = 20;
+        new input_b = 5;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 2;
+        return result;
+    }
+
+    fn export calculate_03() {
+        new input_a = 21;
+        new input_b = 6;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 3;
+        return result;
+    }
+
+    fn export calculate_04() {
+        new input_a = 22;
+        new input_b = 7;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 4;
+        return result;
+    }
+
+    fn export calculate_05() {
+        new input_a = 23;
+        new input_b = 8;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 5;
+        return result;
+    }
+
+    fn export calculate_06() {
+        new input_a = 24;
+        new input_b = 9;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 6;
+        return result;
+    }
+
+    fn export calculate_07() {
+        new input_a = 25;
+        new input_b = 10;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 7;
+        return result;
+    }
+
+}
+
+ns workload_03 {
+    new const GROUP_ID = 3;
+
+    fn export calculate_00() {
+        new input_a = 26;
+        new input_b = 3;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 0;
+        return result;
+    }
+
+    fn export calculate_01() {
+        new input_a = 27;
+        new input_b = 4;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 1;
+        return result;
+    }
+
+    fn export calculate_02() {
+        new input_a = 28;
+        new input_b = 5;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 2;
+        return result;
+    }
+
+    fn export calculate_03() {
+        new input_a = 29;
+        new input_b = 6;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 3;
+        return result;
+    }
+
+    fn export calculate_04() {
+        new input_a = 30;
+        new input_b = 7;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 4;
+        return result;
+    }
+
+    fn export calculate_05() {
+        new input_a = 31;
+        new input_b = 8;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 5;
+        return result;
+    }
+
+    fn export calculate_06() {
+        new input_a = 32;
+        new input_b = 9;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 6;
+        return result;
+    }
+
+    fn export calculate_07() {
+        new input_a = 33;
+        new input_b = 10;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 7;
+        return result;
+    }
+
+}
+
+ns workload_04 {
+    new const GROUP_ID = 4;
+
+    fn export calculate_00() {
+        new input_a = 34;
+        new input_b = 3;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 0;
+        return result;
+    }
+
+    fn export calculate_01() {
+        new input_a = 35;
+        new input_b = 4;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 1;
+        return result;
+    }
+
+    fn export calculate_02() {
+        new input_a = 36;
+        new input_b = 5;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 2;
+        return result;
+    }
+
+    fn export calculate_03() {
+        new input_a = 37;
+        new input_b = 6;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 3;
+        return result;
+    }
+
+    fn export calculate_04() {
+        new input_a = 38;
+        new input_b = 7;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 4;
+        return result;
+    }
+
+    fn export calculate_05() {
+        new input_a = 39;
+        new input_b = 8;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 5;
+        return result;
+    }
+
+    fn export calculate_06() {
+        new input_a = 40;
+        new input_b = 9;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 6;
+        return result;
+    }
+
+    fn export calculate_07() {
+        new input_a = 41;
+        new input_b = 10;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 7;
+        return result;
+    }
+
+}
+
+ns workload_05 {
+    new const GROUP_ID = 5;
+
+    fn export calculate_00() {
+        new input_a = 42;
+        new input_b = 3;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 0;
+        return result;
+    }
+
+    fn export calculate_01() {
+        new input_a = 43;
+        new input_b = 4;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 1;
+        return result;
+    }
+
+    fn export calculate_02() {
+        new input_a = 44;
+        new input_b = 5;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 2;
+        return result;
+    }
+
+    fn export calculate_03() {
+        new input_a = 45;
+        new input_b = 6;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 3;
+        return result;
+    }
+
+    fn export calculate_04() {
+        new input_a = 46;
+        new input_b = 7;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 4;
+        return result;
+    }
+
+    fn export calculate_05() {
+        new input_a = 47;
+        new input_b = 8;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 5;
+        return result;
+    }
+
+    fn export calculate_06() {
+        new input_a = 48;
+        new input_b = 9;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 6;
+        return result;
+    }
+
+    fn export calculate_07() {
+        new input_a = 49;
+        new input_b = 10;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 7;
+        return result;
+    }
+
+}
+
+ns workload_06 {
+    new const GROUP_ID = 6;
+
+    fn export calculate_00() {
+        new input_a = 50;
+        new input_b = 3;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 0;
+        return result;
+    }
+
+    fn export calculate_01() {
+        new input_a = 51;
+        new input_b = 4;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 1;
+        return result;
+    }
+
+    fn export calculate_02() {
+        new input_a = 52;
+        new input_b = 5;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 2;
+        return result;
+    }
+
+    fn export calculate_03() {
+        new input_a = 53;
+        new input_b = 6;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 3;
+        return result;
+    }
+
+    fn export calculate_04() {
+        new input_a = 54;
+        new input_b = 7;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 4;
+        return result;
+    }
+
+    fn export calculate_05() {
+        new input_a = 55;
+        new input_b = 8;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 5;
+        return result;
+    }
+
+    fn export calculate_06() {
+        new input_a = 56;
+        new input_b = 9;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 6;
+        return result;
+    }
+
+    fn export calculate_07() {
+        new input_a = 57;
+        new input_b = 10;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 7;
+        return result;
+    }
+
+}
+
+ns workload_07 {
+    new const GROUP_ID = 7;
+
+    fn export calculate_00() {
+        new input_a = 58;
+        new input_b = 3;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 0;
+        return result;
+    }
+
+    fn export calculate_01() {
+        new input_a = 59;
+        new input_b = 4;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 1;
+        return result;
+    }
+
+    fn export calculate_02() {
+        new input_a = 60;
+        new input_b = 5;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 2;
+        return result;
+    }
+
+    fn export calculate_03() {
+        new input_a = 61;
+        new input_b = 6;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 3;
+        return result;
+    }
+
+    fn export calculate_04() {
+        new input_a = 62;
+        new input_b = 7;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 4;
+        return result;
+    }
+
+    fn export calculate_05() {
+        new input_a = 63;
+        new input_b = 8;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 5;
+        return result;
+    }
+
+    fn export calculate_06() {
+        new input_a = 64;
+        new input_b = 9;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 6;
+        return result;
+    }
+
+    fn export calculate_07() {
+        new input_a = 65;
+        new input_b = 10;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 7;
+        return result;
+    }
+
+}
+
+ns workload_08 {
+    new const GROUP_ID = 8;
+
+    fn export calculate_00() {
+        new input_a = 66;
+        new input_b = 3;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 0;
+        return result;
+    }
+
+    fn export calculate_01() {
+        new input_a = 67;
+        new input_b = 4;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 1;
+        return result;
+    }
+
+    fn export calculate_02() {
+        new input_a = 68;
+        new input_b = 5;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 2;
+        return result;
+    }
+
+    fn export calculate_03() {
+        new input_a = 69;
+        new input_b = 6;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 3;
+        return result;
+    }
+
+    fn export calculate_04() {
+        new input_a = 70;
+        new input_b = 7;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 4;
+        return result;
+    }
+
+    fn export calculate_05() {
+        new input_a = 71;
+        new input_b = 8;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 5;
+        return result;
+    }
+
+    fn export calculate_06() {
+        new input_a = 72;
+        new input_b = 9;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 6;
+        return result;
+    }
+
+    fn export calculate_07() {
+        new input_a = 73;
+        new input_b = 10;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 7;
+        return result;
+    }
+
+}
+
+ns workload_09 {
+    new const GROUP_ID = 9;
+
+    fn export calculate_00() {
+        new input_a = 74;
+        new input_b = 3;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 0;
+        return result;
+    }
+
+    fn export calculate_01() {
+        new input_a = 75;
+        new input_b = 4;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 1;
+        return result;
+    }
+
+    fn export calculate_02() {
+        new input_a = 76;
+        new input_b = 5;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 2;
+        return result;
+    }
+
+    fn export calculate_03() {
+        new input_a = 77;
+        new input_b = 6;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 3;
+        return result;
+    }
+
+    fn export calculate_04() {
+        new input_a = 78;
+        new input_b = 7;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 4;
+        return result;
+    }
+
+    fn export calculate_05() {
+        new input_a = 79;
+        new input_b = 8;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 5;
+        return result;
+    }
+
+    fn export calculate_06() {
+        new input_a = 80;
+        new input_b = 9;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 6;
+        return result;
+    }
+
+    fn export calculate_07() {
+        new input_a = 81;
+        new input_b = 10;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 7;
+        return result;
+    }
+
+}
+
+ns workload_10 {
+    new const GROUP_ID = 10;
+
+    fn export calculate_00() {
+        new input_a = 82;
+        new input_b = 3;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 0;
+        return result;
+    }
+
+    fn export calculate_01() {
+        new input_a = 83;
+        new input_b = 4;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 1;
+        return result;
+    }
+
+    fn export calculate_02() {
+        new input_a = 84;
+        new input_b = 5;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 2;
+        return result;
+    }
+
+    fn export calculate_03() {
+        new input_a = 85;
+        new input_b = 6;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 3;
+        return result;
+    }
+
+    fn export calculate_04() {
+        new input_a = 86;
+        new input_b = 7;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 4;
+        return result;
+    }
+
+    fn export calculate_05() {
+        new input_a = 87;
+        new input_b = 8;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 5;
+        return result;
+    }
+
+    fn export calculate_06() {
+        new input_a = 88;
+        new input_b = 9;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 6;
+        return result;
+    }
+
+    fn export calculate_07() {
+        new input_a = 89;
+        new input_b = 10;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 7;
+        return result;
+    }
+
+}
+
+ns workload_11 {
+    new const GROUP_ID = 11;
+
+    fn export calculate_00() {
+        new input_a = 90;
+        new input_b = 3;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 0;
+        return result;
+    }
+
+    fn export calculate_01() {
+        new input_a = 91;
+        new input_b = 4;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 1;
+        return result;
+    }
+
+    fn export calculate_02() {
+        new input_a = 92;
+        new input_b = 5;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 2;
+        return result;
+    }
+
+    fn export calculate_03() {
+        new input_a = 93;
+        new input_b = 6;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 3;
+        return result;
+    }
+
+    fn export calculate_04() {
+        new input_a = 94;
+        new input_b = 7;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 4;
+        return result;
+    }
+
+    fn export calculate_05() {
+        new input_a = 95;
+        new input_b = 8;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 5;
+        return result;
+    }
+
+    fn export calculate_06() {
+        new input_a = 96;
+        new input_b = 9;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 6;
+        return result;
+    }
+
+    fn export calculate_07() {
+        new input_a = 97;
+        new input_b = 10;
+        new sum = input_a + input_b;
+        new scaled = sum * 2;
+        new result = scaled + GROUP_ID + 7;
+        return result;
+    }
+
+}
+
+workload_00.calculate_00();
+workload_00.calculate_01();
+workload_00.calculate_02();
+workload_00.calculate_03();
+workload_00.calculate_04();
+workload_00.calculate_05();
+workload_00.calculate_06();
+workload_00.calculate_07();
+workload_01.calculate_00();
+workload_01.calculate_01();
+workload_01.calculate_02();
+workload_01.calculate_03();
+workload_01.calculate_04();
+workload_01.calculate_05();
+workload_01.calculate_06();
+workload_01.calculate_07();
+workload_02.calculate_00();
+workload_02.calculate_01();
+workload_02.calculate_02();
+workload_02.calculate_03();
+workload_02.calculate_04();
+workload_02.calculate_05();
+workload_02.calculate_06();
+workload_02.calculate_07();
+workload_03.calculate_00();
+workload_03.calculate_01();
+workload_03.calculate_02();
+workload_03.calculate_03();
+workload_03.calculate_04();
+workload_03.calculate_05();
+workload_03.calculate_06();
+workload_03.calculate_07();
+workload_04.calculate_00();
+workload_04.calculate_01();
+workload_04.calculate_02();
+workload_04.calculate_03();
+workload_04.calculate_04();
+workload_04.calculate_05();
+workload_04.calculate_06();
+workload_04.calculate_07();
+workload_05.calculate_00();
+workload_05.calculate_01();
+workload_05.calculate_02();
+workload_05.calculate_03();
+workload_05.calculate_04();
+workload_05.calculate_05();
+workload_05.calculate_06();
+workload_05.calculate_07();
+workload_06.calculate_00();
+workload_06.calculate_01();
+workload_06.calculate_02();
+workload_06.calculate_03();
+workload_06.calculate_04();
+workload_06.calculate_05();
+workload_06.calculate_06();
+workload_06.calculate_07();
+workload_07.calculate_00();
+workload_07.calculate_01();
+workload_07.calculate_02();
+workload_07.calculate_03();
+workload_07.calculate_04();
+workload_07.calculate_05();
+workload_07.calculate_06();
+workload_07.calculate_07();
+workload_08.calculate_00();
+workload_08.calculate_01();
+workload_08.calculate_02();
+workload_08.calculate_03();
+workload_08.calculate_04();
+workload_08.calculate_05();
+workload_08.calculate_06();
+workload_08.calculate_07();
+workload_09.calculate_00();
+workload_09.calculate_01();
+workload_09.calculate_02();
+workload_09.calculate_03();
+workload_09.calculate_04();
+workload_09.calculate_05();
+workload_09.calculate_06();
+workload_09.calculate_07();
+workload_10.calculate_00();
+workload_10.calculate_01();
+workload_10.calculate_02();
+workload_10.calculate_03();
+workload_10.calculate_04();
+workload_10.calculate_05();
+workload_10.calculate_06();
+workload_10.calculate_07();
+workload_11.calculate_00();
+workload_11.calculate_01();
+workload_11.calculate_02();
+workload_11.calculate_03();
+workload_11.calculate_04();
+workload_11.calculate_05();
+workload_11.calculate_06();
+workload_11.calculate_07();

@@ -1,0 +1,210 @@
+// A mixed workload for lexing, parsing, semantic analysis, and concretization.
+// It combines nested namespaces, exported APIs, arrays, calls, branches, and loops.
+
+ns application {
+    new const export VERSION = 7;
+    new const export MAX_STEPS = 8;
+
+    ns export config {
+        new const export DEFAULT_WIDTH = 12;
+        new const export DEFAULT_HEIGHT = 9;
+        new const export SAFETY_LIMIT = 500;
+    }
+
+    ns export geometry {
+        new const export SCALE = 3;
+
+        fn export calculate_area() {
+            new width = config.DEFAULT_WIDTH;
+            new height = config.DEFAULT_HEIGHT;
+            new area = width * height;
+            new scaled_area = area * SCALE;
+            return scaled_area;
+        }
+
+        fn export calculate_perimeter() {
+            new width = config.DEFAULT_WIDTH;
+            new height = config.DEFAULT_HEIGHT;
+            new horizontal = width * 2;
+            new vertical = height * 2;
+            new perimeter = horizontal + vertical;
+            return perimeter;
+        }
+
+        fn export normalize_sample(value) {
+            new baseline = 1;
+            value = baseline;
+            return value;
+        }
+
+        fn export choose_first(primary, fallback) {
+            fallback = primary;
+            return fallback;
+        }
+
+        fn export numeric_stress() {
+            new large_count = 1'000.0;
+            new negative_count = -7.0;
+            new quotient = large_count / 4.0;
+            new remainder = large_count % 9.0;
+            new powered = 2 ** 3;
+            new total = quotient + remainder + negative_count;
+            new adjusted = total - powered;
+            return adjusted;
+        }
+
+        fn export floating_stress() {
+            new samples = [1.5, 2.25, 3.75, 4.5];
+            new weighted = samples[0] * 2.0 + samples[1] / 2.0;
+            new adjusted = weighted - samples[2] + samples[3];
+            return adjusted;
+        }
+
+        fn export boolean_stress() {
+            new first = true;
+            new second = false;
+            new either = first or second;
+            new both = first and not second;
+            new exclusive = either xor both;
+            new equal = first == second;
+            new different = first != second;
+            if exclusive and different and not equal {
+                return 1;
+            } else {
+                return 0;
+            }
+        }
+
+        fn export string_stress() {
+            new prefix = "leyo";
+            new suffix = "compiler";
+            new label = prefix + "-" + suffix;
+            new expected = "leyo-compiler";
+            new matches = label == expected;
+            if matches {
+                return label;
+            } else {
+                return "unexpected";
+            }
+        }
+
+        fn export character_stress() {
+            new markers = ['L', 'e', 'y', 'o'];
+            return markers[0];
+        }
+    }
+
+    ns export telemetry {
+        new const export SAMPLE_COUNT = 6;
+        new const export ALERT_THRESHOLD = 40;
+
+        fn export sum_samples() {
+            new samples = [4, 8, 15, 16, 23, 42];
+            new index = 0;
+            new total = 0;
+
+            while index < SAMPLE_COUNT {
+                total = total + samples[index];
+                index = index + 1;
+            }
+
+            return total;
+        }
+
+        fn export classify_samples() {
+            new total = sum_samples();
+            new classification = 0;
+
+            if total > ALERT_THRESHOLD {
+                classification = 2;
+            } else {
+                classification = 1;
+            }
+
+            return classification;
+        }
+
+        fn export bounded_accumulation() {
+            new index = 0;
+            new total = 1;
+
+            while index < MAX_STEPS {
+                if index == 3 {
+                    total = total * 2;
+                } else {
+                    total = total + index;
+                }
+                index = index + 1;
+            }
+
+            return total;
+        }
+
+        fn export scan_with_control_flow() {
+            new samples = [3, 6, 9, 12, 15, 18];
+            new index = 0;
+            new total = 0;
+
+            while index < SAMPLE_COUNT {
+                if index == 2 {
+                    total = total + samples[index];
+                } else {
+                    total = total + samples[index];
+                }
+                index = index + 1;
+            }
+
+            return total;
+        }
+    }
+
+    ns export routing {
+        new const export ROUTE_COUNT = 5;
+
+        fn export route_cost() {
+            new costs = [11, 7, 13, 5, 17];
+            new cursor = 0;
+            new cost = 0;
+
+            while cursor < ROUTE_COUNT {
+                cost = cost + costs[cursor];
+                cursor = cursor + 1;
+            }
+
+            return cost;
+        }
+
+        fn export choose_route() {
+            new cost = route_cost();
+            new route = 0;
+
+            if cost < config.SAFETY_LIMIT and telemetry.classify_samples() > 1 {
+                route = 3;
+            } else {
+                route = 1;
+            }
+
+            return route;
+        }
+    }
+
+}
+
+// Exercise each exported path from the global scope.
+application.geometry.calculate_area();
+application.geometry.calculate_perimeter();
+application.geometry.normalize_sample(9);
+application.geometry.choose_first(21, 34);
+application.geometry.numeric_stress();
+application.geometry.floating_stress();
+application.geometry.boolean_stress();
+application.geometry.string_stress();
+application.geometry.character_stress();
+application.telemetry.sum_samples();
+application.telemetry.classify_samples();
+application.telemetry.bounded_accumulation();
+application.telemetry.scan_with_control_flow();
+application.routing.route_cost();
+application.routing.choose_route();
+application::VERSION;
+

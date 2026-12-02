@@ -391,6 +391,10 @@ fn print_diagnostic<W: std::io::Write>(diagnostic: &Diagnostic, out: &mut W, col
             reset
         );
 
+        if let Some(help) = &diagnostic.help {
+            let _ = writeln!(out, "  = help: {}", help);
+        }
+
         line_start = line_end.saturating_add(1);
     }
 }

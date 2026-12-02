@@ -33,3 +33,4 @@ leyo_debug/
 personal/
 .vscode
 *.log
+!benches/*.leyo
