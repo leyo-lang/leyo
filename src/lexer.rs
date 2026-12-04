@@ -1,4 +1,4 @@
-use crate::{error, fatal};
+use crate::{error, fatal, ice};
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum TokenType {
@@ -328,7 +328,7 @@ impl Lexer {
                     self.advance();
 
                     let c = self.current_unicode_escaped();
-                    if c.is_none() {
+                    let Some(c) = c else {
                         fatal!(
                             "Unterminated String",
                             self.source_id,
@@ -336,8 +336,9 @@ impl Lexer {
                             self.index,
                             "Make sure to place an ending \""
                         );
-                    }
-                    res.push(c.unwrap());
+                    };
+
+                    res.push(c);
 
                     self.advance();
                 }
@@ -362,11 +363,12 @@ impl Lexer {
 
     fn handle_normal(&mut self) {
         let s = self.index;
-        match self
-            .current()
-            .expect("Internal FATAL - Main Lexer Loop not defensive")
-        {
-            // can asume safe due to main lex loop checking for us
+
+        let Some(current) = self.current() else {
+            ice!("Lexing Was Given An EOF")
+        };
+
+        match current {
             '\n' => {
                 self.push(token!(self, TokenType::Newline, "\n"));
 
@@ -379,35 +381,39 @@ impl Lexer {
 
             '\'' => {
                 self.advance();
+
                 if self.current() == Some('\\') {
                     self.advance();
                     let c = self.current_unicode_escaped();
-                    if c.is_none() {
+                    let Some(c) = c else {
                         fatal!(
                             "Unterminated Character",
                             self.source_id,
-                            self.index - 4,
-                            self.index - 2,
+                            s,
+                            self.index - 1,
                             "Make sure to place an ending '"
                         );
-                    }
-                    self.push(token!(self, TokenType::Character, c.unwrap(), s));
+                    };
+
+                    self.push(token!(self, TokenType::Character, c, s));
                 } else {
-                    self.push(token!(
-                        self,
-                        TokenType::Character,
-                        self.current().unwrap(),
-                        s
-                    ));
+                    let Some(c) = self.current() else {
+                        fatal!(
+                            "Unterminated Character",
+                            self.source_id,
+                            s,
+                            self.index - 1,
+                            "Make sure to place an ending '"
+                        );
+                    };
+                    self.push(token!(self, TokenType::Character, c, s));
                 }
+
                 self.advance();
                 if self.current() != Some('\'') {
                     error!(
                         "Unterminated Character",
-                        self.source_id,
-                        self.index - 3,
-                        self.index,
-                        "Make sure to place an ending '"
+                        self.source_id, s, self.index, "Make sure to place an ending '"
                     );
                 }
                 self.advance();

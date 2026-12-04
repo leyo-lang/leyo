@@ -233,21 +233,24 @@ impl Parser {
             OpenSquareBracket => {
                 let mut array = Vec::new();
 
-                if self.peek().is_some_and(|x| x.t == CloseSquareBracket) {
-                    let csb = self.get().unwrap();
-                    return Expression::new(Ek::Array(array), item.s, csb.e);
+                let Some(ini) = self.peek() else {
+                    fatal!("Array Followed By EOF", self.source_id, item.s, item.e)
+                };
+
+                if ini.t == CloseSquareBracket {
+                    return Expression::new(Ek::Array(array), item.s, ini.e);
                 }
 
-                loop {
+                let csbe = loop {
                     array.push(self.parse_expression(BindingPower::default()));
 
-                    let next = self.peek();
-                    if next.is_none() {
+                    let Some(next) = self.peek() else {
                         fatal!("Unclosed Square Brackets", self.source_id, item.s, item.e);
-                    }
-                    let next = next.unwrap();
+                    };
+
                     if next.t == CloseSquareBracket {
-                        break;
+                        self.get();
+                        break next.e;
                     } else if next.t == Comma {
                         self.get();
                     } else {
@@ -257,9 +260,9 @@ impl Parser {
                         );
                         return Expression::err();
                     }
-                }
-                let csb = self.get().unwrap();
-                Expression::new(Ek::Array(array), item.s, csb.e)
+                };
+
+                Expression::new(Ek::Array(array), item.s, csbe)
             }
             Minus => Expression::new(
                 Ek::Unary(
@@ -363,17 +366,15 @@ impl Parser {
 
                 FullStop => {
                     self.get();
-                    let post = self.get();
-                    if post.is_none() {
+                    let Some(post) = self.get() else {
                         fatal!(
                             "FullStop Followed By EOF",
                             self.source_id,
                             next.s,
                             next.e + 1
                         );
-                    }
+                    };
 
-                    let post = post.unwrap();
                     if post.t != Identifier {
                         error!(
                             "Unexpected Token After FullStop",
@@ -397,17 +398,15 @@ impl Parser {
 
                 DoubleColon => {
                     self.get();
-                    let t = self.peek();
-                    if t.is_none() {
+                    let Some(t) = self.peek() else {
                         fatal!(
                             "Namespace Access Followed By EOF",
                             self.source_id,
                             next.s,
                             next.e
                         )
-                    }
+                    };
 
-                    let t = t.unwrap();
                     if t.t != Identifier {
                         error!(
                             "Unexpected Token After Namespace Access",
@@ -438,15 +437,15 @@ impl Parser {
     }
 
     fn parse_expression(&mut self, bp: BindingPower) -> Expression {
-        let lhs = self.get();
-        if lhs.is_none() {
+        let Some(lhs) = self.get() else {
             error!(
                 format!("Expected Token After This \"{}\"", self.last_token.v).as_str(),
                 self.source_id, self.last_token.s, self.last_token.e
             );
             return Expression::err();
-        }
-        let mut lhs = self.parse_no_sides(lhs.unwrap());
+        };
+
+        let mut lhs = self.parse_no_sides(lhs);
         lhs = self.parse_postfix(lhs);
 
         while let Some(op) = self.peek() {
@@ -485,7 +484,8 @@ impl Parser {
         use crate::lexer::TokenType::*;
 
         let ot = self.get();
-        if ot.is_none() {
+
+        let Some(t) = ot else {
             if self.depth > 0 {
                 fatal!(
                     "Unclosed Block",
@@ -496,7 +496,6 @@ impl Parser {
             }
             return Statement::new(Sk::End, 0, 0);
         };
-        let t = ot.unwrap();
 
         if self.is_skipable(&t) {
             return Statement::new(Sk::None, 0, 0);
@@ -504,8 +503,7 @@ impl Parser {
 
         match if t.t != String { t.v.as_str() } else { "_" } {
             "new" => {
-                let c = self.peek();
-                if c.is_none() {
+                let Some(c) = self.peek() else {
                     fatal!(
                         "Keyword Followed By EOF",
                         self.source_id,
@@ -513,8 +511,8 @@ impl Parser {
                         t.e,
                         "Consider Removing This Keyword"
                     )
-                }
-                let c = c.unwrap();
+                };
+
                 self.get();
 
                 let Some(t) = self.peek() else {
@@ -529,16 +527,14 @@ impl Parser {
                 if c.v == "const" {
                     let name = self.parse_expression(BindingPower::default());
 
-                    let should_be_equals = self.get();
-                    if should_be_equals.is_none() {
+                    let Some(should_be_equals) = self.get() else {
                         fatal!(
                             "Constant Declaration Followed By EOF",
                             self.source_id,
                             c.s,
                             self.last_token.e
                         )
-                    }
-                    let should_be_equals = should_be_equals.unwrap();
+                    };
 
                     if should_be_equals.t != Equals {
                         error!(
@@ -561,17 +557,17 @@ impl Parser {
                 } else {
                     let cs = c.s;
                     self.reverse(c);
+
                     let name = self.parse_expression(BindingPower::default());
-                    let should_be_equals = self.get();
-                    if should_be_equals.is_none() {
+
+                    let Some(should_be_equals) = self.get() else {
                         fatal!(
                             "Variable Declaration Followed By EOF",
                             self.source_id,
                             cs,
                             self.last_token.e
                         )
-                    }
-                    let should_be_equals = should_be_equals.unwrap();
+                    };
 
                     if should_be_equals.t != Equals {
                         error!(
@@ -580,6 +576,7 @@ impl Parser {
                         );
                         return Statement::err();
                     }
+
                     Statement::new(
                         Sk::VariableDeclaration(
                             name,
@@ -613,7 +610,7 @@ impl Parser {
                         self.source_id,
                         t.s,
                         t.e,
-                        "Consider Removing This \"}\""
+                        "Consider Removing This '}'"
                     )
                 }
                 self.depth = new_depth;
@@ -622,16 +619,15 @@ impl Parser {
 
             "while" => {
                 let expr = self.parse_expression(BindingPower::default());
-                let opening = self.peek();
-                if opening.is_none() {
+                let Some(opening) = self.peek() else {
                     fatal!(
                         "While Loop Unopened",
                         self.source_id,
                         self.last_token.e - 1,
                         self.last_token.e
                     )
-                }
-                let opening = opening.unwrap();
+                };
+
                 if !matches!(opening.t, OpenBrace | Colon | Semicolon) {
                     error!(
                         "Expected While Loop Body",
@@ -650,16 +646,14 @@ impl Parser {
 
             "if" => {
                 let expr = self.parse_expression(BindingPower::default());
-                let opening = self.peek();
-                if opening.is_none() {
+                let Some(opening) = self.peek() else {
                     fatal!(
                         "If Statement Unopened",
                         self.source_id,
                         self.last_token.e - 1,
                         self.last_token.e
                     )
-                }
-                let opening = opening.unwrap();
+                };
 
                 if opening.t == Colon {
                     self.get();
@@ -679,12 +673,10 @@ impl Parser {
                     None
                 };
 
-                let else_clause = if self
-                    .peek()
-                    .is_some_and(|x| x.t == Identifier && x.v == "else")
+                let else_clause = if let Some(err) = self.peek()
+                    && err.t == Identifier
+                    && err.v == "else"
                 {
-                    let err = self.get().unwrap();
-
                     match self.peek() {
                         Some(x) if x.t == Colon => {
                             self.get();
@@ -732,16 +724,14 @@ impl Parser {
                     None
                 };
 
-                let opening = self.peek();
-                if opening.is_none() {
+                let Some(opening) = self.peek() else {
                     fatal!(
                         "Repeat Statement Unopened",
                         self.source_id,
                         self.last_token.e - 1,
                         self.last_token.e
                     )
-                }
-                let opening = opening.unwrap();
+                };
 
                 if opening.t == Colon {
                     self.get();
@@ -801,24 +791,22 @@ impl Parser {
                         Some(c.v)
                     }
                     Some(c) => {
-                        error!("Expected Identifier or \"{\"", self.source_id, c.s, c.e);
+                        error!("Expected Identifier or '{'", self.source_id, c.s, c.e);
                         return Statement::err();
                     }
                 };
 
-                let next = self.peek();
-                if next.as_ref().is_none() {
+                let Some(next) = self.peek() else {
                     fatal!(
-                        "Expected \"{\"",
+                        "Unopened Namespace",
                         self.source_id,
                         self.last_token.s,
                         self.last_token.e
                     );
-                }
+                };
 
-                let next = next.unwrap();
                 if next.t != OpenBrace {
-                    error!("Expected \"{\"", self.source_id, next.s, next.e);
+                    error!("Expected '{'", self.source_id, next.s, next.e);
                 }
                 self.get();
 
@@ -846,16 +834,24 @@ impl Parser {
                     self.get();
                 };
 
-                let name = self.get();
-                if name.as_ref().is_none_or(|x| x.t != Identifier) {
+                let Some(name) = self.get() else {
+                    fatal!("Unnamed Function", self.source_id, t.s, t.e)
+                };
+
+                if name.t != Identifier {
+                    error!("Expected Function Name", self.source_id, t.s, name.e);
                     return Statement::err();
                 }
 
-                let next = self.peek();
-                if next.as_ref().is_none_or(|x| x.t != OpenBracket) {
+                let Some(next) = self.peek() else {
+                    fatal!("Unopened Function", self.source_id, t.s, name.e)
+                };
+
+                if next.t != OpenBracket {
+                    error!("Expected Open Bracket '('", self.source_id, next.s, next.e);
                     return Statement::err();
                 }
-                let next = next.unwrap();
+
                 self.get();
 
                 let mut args = Vec::new();
@@ -906,7 +902,7 @@ impl Parser {
                 let stmte = stmt.e;
 
                 Statement::new(
-                    Sk::Function(name.unwrap().v, args, Box::new(stmt), export),
+                    Sk::Function(name.v, args, Box::new(stmt), export),
                     t.s,
                     stmte,
                 )
@@ -971,10 +967,9 @@ impl Parser {
             }
 
             let p = self.peek();
-            if p.as_ref()
-                .is_some_and(|x| x.t != crate::lexer::TokenType::Semicolon)
+            if let Some(p) = p
+                && p.t != crate::lexer::TokenType::Semicolon
             {
-                let p = p.unwrap();
                 error!("Expected Semicolon", self.source_id, p.s, p.e);
             }
 
