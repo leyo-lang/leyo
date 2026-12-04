@@ -195,16 +195,16 @@ impl Lexer {
         let start_pos = self.index;
         let mut res = String::new();
 
-        let c = self.current();
-        if c.is_none() {
+        let Some(c) = self.current() else {
             fatal!(
                 "Out Of Bounds",
                 self.source_id,
                 self.index - 1,
                 self.index - 1
             );
-        }
-        if !c.unwrap().is_ascii_alphabetic() && c != Some('_') {
+        };
+
+        if !c.is_ascii_alphabetic() && c != '_' {
             error!(
                 "Illegal Identifier",
                 self.source_id,
@@ -213,13 +213,12 @@ impl Lexer {
                 "The first character must be either a letter or an underscore"
             );
         }
-        res.push(c.unwrap());
+
+        res.push(c);
         self.advance();
 
         loop {
-            let c = self.current();
-
-            if c.is_none_or(|x| !x.is_ascii_alphanumeric() && x != '_') {
+            let Some(c) = self.current() else {
                 let token_type = match res.as_str() {
                     "and" => TokenType::And,
                     "or" => TokenType::Or,
@@ -227,12 +226,27 @@ impl Lexer {
                     "xor" => TokenType::Xor,
                     _ => TokenType::Identifier,
                 };
+
+                self.push(token!(self, token_type, res, start_pos));
+                self.mode = LexerMode::Normal;
+                return;
+            };
+
+            if !c.is_ascii_alphanumeric() && c != '_' {
+                let token_type = match res.as_str() {
+                    "and" => TokenType::And,
+                    "or" => TokenType::Or,
+                    "not" => TokenType::Not,
+                    "xor" => TokenType::Xor,
+                    _ => TokenType::Identifier,
+                };
+
                 self.push(token!(self, token_type, res, start_pos));
                 self.mode = LexerMode::Normal;
                 return;
             }
 
-            res.push(c.unwrap());
+            res.push(c);
             self.advance();
         }
     }
@@ -247,15 +261,25 @@ impl Lexer {
         }
 
         loop {
-            let c = self.current();
+            let Some(c) = self.current() else {
+                if dot_seen {
+                    self.push(token!(self, TokenType::Float, num_so_far, start_pos));
+                    self.mode = LexerMode::Normal;
+                    return;
+                } else {
+                    self.push(token!(self, TokenType::Integer, num_so_far, start_pos));
+                    self.mode = LexerMode::Normal;
+                    return;
+                }
+            };
 
-            if c == Some('\'') {
+            if c == '\'' {
                 // like 100'000'000
                 self.advance();
                 continue;
             }
 
-            if c.is_none_or(|x| !x.is_ascii_digit() && x != '.') {
+            if !c.is_ascii_digit() && c != '.' {
                 if dot_seen {
                     self.push(token!(self, TokenType::Float, num_so_far, start_pos));
                     self.mode = LexerMode::Normal;
@@ -267,7 +291,7 @@ impl Lexer {
                 }
             }
 
-            if c == Some('.') {
+            if c == '.' {
                 if dot_seen {
                     error!(
                         "Invalid Number",
@@ -280,7 +304,7 @@ impl Lexer {
                 dot_seen = true;
             }
 
-            num_so_far.push(c.unwrap());
+            num_so_far.push(c);
             self.advance();
         }
     }

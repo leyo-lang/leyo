@@ -149,9 +149,12 @@ fn ast_pretty_statement(
         crate::parser::StatementKind::None => "None".to_string(),
         crate::parser::StatementKind::End => "End".to_string(),
         crate::parser::StatementKind::Error => "Error".to_string(),
-        crate::parser::StatementKind::Block(n, _, _) if n.is_none() => "Block".to_string(),
         crate::parser::StatementKind::Block(n, _, _) => {
-            format!("Namespace: {}", n.as_ref().unwrap())
+            if let Some(name) = n {
+                format!("Namespace: {name}")
+            } else {
+                "Block".to_string()
+            }
         }
         crate::parser::StatementKind::Loop(_, _) => "Loop".to_string(),
         crate::parser::StatementKind::If(_, _, _) => "If".to_string(),
@@ -200,16 +203,16 @@ fn ast_pretty_statement(
         crate::parser::StatementKind::If(cond, stmt, els) => {
             ast_pretty_expression(&cond.k, &child_prefix, false, "Condition", output);
             ast_pretty_statement(&stmt.k, &child_prefix, els.is_none(), output);
-            if els.is_some() {
-                ast_pretty_statement(&els.as_ref().unwrap().k, &child_prefix, true, output);
+            if let Some(el) = els {
+                ast_pretty_statement(&el.k, &child_prefix, true, output);
             }
         }
 
         crate::parser::StatementKind::Repeat(cond, target, stmt) => {
             ast_pretty_expression(&cond.k, &child_prefix, false, "Count", output);
-            if target.is_some() {
-                ast_pretty_expression(&target.as_ref().unwrap().k, prefix, is_last, &label, output);
-            };
+            if let Some(target) = target {
+                ast_pretty_expression(&target.k, prefix, is_last, &label, output);
+            }
             ast_pretty_statement(&stmt.k, &child_prefix, true, output);
         }
 
@@ -226,14 +229,8 @@ fn ast_pretty_statement(
             ast_pretty_statement(&body.k, &child_prefix, true, output);
         }
 
-        crate::parser::StatementKind::Return(value) if value.is_some() => {
-            ast_pretty_expression(
-                &value.as_ref().unwrap().k,
-                &child_prefix,
-                true,
-                "Value",
-                output,
-            );
+        crate::parser::StatementKind::Return(Some(value)) => {
+            ast_pretty_expression(&value.k, &child_prefix, true, "Value", output);
         }
 
         _ => {}

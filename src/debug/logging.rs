@@ -18,13 +18,18 @@ pub fn write_to(section: &str, message: &str) {
     use std::io::Write;
 
     let file = std::fs::File::create(format!("leyo_debug/{section}.log"));
-    if let Err(e) = file {
-        warn!(&format!("Could Not Create Log File: {e}"));
-        return;
-    }
 
-    let e = writeln!(file.unwrap(), "{message}");
-    if let Err(e) = e {
-        warn!(&format!("Could Not Write To Log File: {e}"));
-    }
+    match file {
+        Err(e) => {
+            warn!(&format!("Could Not Create Log File: {e}"));
+        }
+
+        Ok(mut f) => {
+            let e = writeln!(f, "{message}");
+
+            if let Err(err) = e {
+                warn!(&format!("Could Not Write To Log File: {err}"));
+            }
+        }
+    };
 }

@@ -1,4 +1,4 @@
-use crate::{error, fatal, parser::Program, warn};
+use crate::{error, fatal, ice, parser::Program, warn};
 use std::collections::HashMap;
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -247,9 +247,15 @@ impl Analyser {
         s: usize,
         e: usize,
     ) {
-        let last = flat_name.pop().unwrap();
+        let Some(last) = flat_name.pop() else {
+            ice!("Flatterned Expression Is Empty")
+        };
 
-        let mut add_to = &mut self.scopes.last_mut().unwrap().objects;
+        let Some(last_scope) = self.scopes.last_mut() else {
+            ice!("Not In Scope")
+        };
+
+        let mut add_to = &mut last_scope.objects;
 
         for level in flat_name {
             if !add_to.contains_key(&level) {
@@ -348,8 +354,9 @@ impl Analyser {
             }
         }
 
-        if !add_to.is_empty() {
-            let name = name.unwrap();
+        if !add_to.is_empty()
+            && let Some(name) = name
+        {
             let Some(parent) = self.scopes.last_mut() else {
                 error!("Export In Global");
                 return;
@@ -368,7 +375,7 @@ impl Analyser {
                     e,
                 },
             );
-        };
+        }
     }
 
     fn is_targetable(&self, texpr: &TypedExpression) -> bool {
@@ -569,22 +576,15 @@ impl Analyser {
 
                 (TypedExpressionKind::Unary(op.clone(), Box::new(trhs)), t)
             }
-
             Array(values) => {
-                if values.is_empty() {
-                    (
-                        TypedExpressionKind::Array(Vec::new()),
-                        Type::Array(Box::new(Type::Void)),
-                    )
-                } else {
-                    let mut values = values.iter();
-
-                    let first = self.analyse_expression(values.next().unwrap(), false); // assume as values isnt empty
+                if let Some((first_expr, rest)) = values.split_first() {
+                    let first = self.analyse_expression(first_expr, false);
                     let t = first.t.clone();
 
-                    let mut typed_values = Vec::from([first]);
+                    let mut typed_values = Vec::with_capacity(values.len());
+                    typed_values.push(first);
 
-                    for value in values {
+                    for value in rest {
                         let new = self.analyse_expression(value, false);
 
                         if self.verify(&new.t, &t).is_err() {
@@ -598,6 +598,11 @@ impl Analyser {
                     (
                         TypedExpressionKind::Array(typed_values),
                         Type::Array(Box::new(t)),
+                    )
+                } else {
+                    (
+                        TypedExpressionKind::Array(Vec::new()),
+                        Type::Array(Box::new(Type::Void)),
                     )
                 }
             }
@@ -900,15 +905,21 @@ impl Analyser {
                 let tvalue = self.analyse_expression(value, false);
 
                 let Some(mut flat_name) = self.flatten_expr(name) else {
+                    error!("Name Is Invalid", self.source_id, name.s, name.e);
                     return TypedStatement::err();
                 };
-                let last = flat_name.pop().unwrap();
+                let Some(last) = flat_name.pop() else {
+                    ice!("flatten_expr returned an empty path");
+                };
 
                 if self.is_name_keyword(last.as_str()) {
-                    error!("Shadows Keyword", self.source_id, name.s, name.e)
+                    error!("Shadows Keyword", self.source_id, name.s, name.e);
                 }
 
-                let mut add_to = &mut self.scopes.last_mut().unwrap().objects;
+                let Some(current_scope) = self.scopes.last_mut() else {
+                    ice!("Out Of Scope");
+                };
+                let mut add_to = &mut current_scope.objects;
 
                 for level in flat_name {
                     if !add_to.contains_key(&level) {
@@ -1051,22 +1062,24 @@ impl Analyser {
         allow_exports: bool,
         is_global: bool,
     ) -> (Vec<TypedStatement>, Option<Type>) {
-        let mut result = Vec::new();
-
-        if stmts.is_empty() {
-            return (result, None);
-        }
+        let mut stmts_iter = stmts.into_iter();
+        let Some(first) = stmts_iter.next() else {
+            return (Vec::new(), None);
+        };
 
         let amount_on_enter = self.scopes.len();
         self.enter_scope(name, exported, is_global);
 
+        let mut result = Vec::with_capacity(stmts_iter.len() + 1);
         let mut ret_type = None;
+        let mut last_span = (first.s, first.e);
 
-        for stmt in stmts {
+        for stmt in std::iter::once(first).chain(stmts_iter) {
             let t = self.analyse_statement(stmt);
+            last_span = (t.s, t.e);
 
             if let TypedStatementKind::Return(ref rs) = t.k {
-                let actual = rs.as_ref().map(|x| x.t.clone()).unwrap_or(Type::Void);
+                let actual = rs.as_ref().map_or(Type::Void, |x| x.t.clone());
 
                 let worked = match ret_type {
                     Some(ref expected) => match self.verify(expected, &actual) {
@@ -1084,19 +1097,17 @@ impl Analyser {
                 };
 
                 if !worked {
-                    error!("Mismatched Return Types", self.source_id, t.s, t.e)
+                    error!("Mismatched Return Types", self.source_id, t.s, t.e);
                 }
-            };
+            }
 
             result.push(t);
         }
 
-        let s = result.last().unwrap().s;
-        let e = result.last().unwrap().e;
-
+        let (s, e) = last_span;
         self.exit_scope(s, e, allow_exports);
         if amount_on_enter != self.scopes.len() {
-            error!("Scope Has Been Overtaken", self.source_id, s, e)
+            error!("Scope Has Been Overtaken", self.source_id, s, e);
         }
 
         (result, ret_type)

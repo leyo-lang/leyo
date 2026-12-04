@@ -1,3 +1,4 @@
+use crate::ice;
 use std::{
     process::exit,
     sync::{Mutex, OnceLock},
@@ -43,11 +44,19 @@ fn error_pool() -> &'static Mutex<Vec<Diagnostic>> {
 }
 
 pub fn add(diagnostic: Diagnostic) {
-    error_pool().lock().unwrap().push(diagnostic);
+    let Ok(mut ep) = error_pool().lock() else {
+        ice!("Errors Module Has Panicked")
+    };
+
+    ep.push(diagnostic);
 }
 
 pub fn get() -> Vec<Diagnostic> {
-    error_pool().lock().unwrap().clone()
+    let Ok(mut errors) = error_pool().lock() else {
+        ice!("Errors Module Has Panicked")
+    };
+
+    std::mem::take(&mut *errors)
 }
 
 fn source_pool() -> &'static Mutex<Vec<SourceFile>> {
@@ -55,7 +64,9 @@ fn source_pool() -> &'static Mutex<Vec<SourceFile>> {
 }
 
 pub fn add_source(name: String, path: Option<String>, source: String) -> usize {
-    let mut files = source_pool().lock().unwrap();
+    let Ok(mut files) = source_pool().lock() else {
+        ice!("Source Pool Has Panicked")
+    };
 
     let id = files.len();
 
@@ -65,7 +76,11 @@ pub fn add_source(name: String, path: Option<String>, source: String) -> usize {
 }
 
 pub fn get_source(id: usize) -> Option<SourceFile> {
-    source_pool().lock().unwrap().get(id).cloned()
+    let Ok(files) = source_pool().lock() else {
+        ice!("Source Pool Has Panicked")
+    };
+
+    files.get(id).cloned()
 }
 
 //pub fn clear() {
@@ -235,16 +250,50 @@ macro_rules! fatal {
     };
 }
 
+#[track_caller]
+pub fn ice_wrapper(message: Option<&str>) -> ! {
+    let location = std::panic::Location::caller();
+
+    println!("\x1b[1;38;2;192;132;252mINTERNAL COMPILER ERROR\x1b[0m");
+
+    if let Some(msg) = message {
+        println!("{msg}")
+    };
+
+    println!(
+        "Found At {}:{}:{}",
+        location.file(),
+        location.line(),
+        location.column()
+    );
+
+    exit(1);
+}
+
+#[macro_export]
+macro_rules! ice {
+    () => {
+        $crate::errors::ice_wrapper(None)
+    };
+    ($msg:expr) => {
+        $crate::errors::ice_wrapper(Some($msg))
+    };
+}
+
 pub fn has_errors() -> bool {
-    error_pool()
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|d| d.severity == Severity::Error)
+    let Ok(errors) = error_pool().lock() else {
+        return false;
+    };
+
+    errors.iter().any(|d| d.severity == Severity::Error)
 }
 
 pub fn has_any() -> bool {
-    !error_pool().lock().unwrap().is_empty()
+    match error_pool().lock() {
+        Err(_) => ice!("Error Pool Not Initialised"),
+        Ok(x) if x.is_empty() => false,
+        Ok(_) => true,
+    }
 }
 
 fn char_width(c: char) -> usize {
@@ -458,6 +507,9 @@ pub fn print_all() {
 }
 
 pub fn init(options: &crate::cli::Options) {
+    let _ = ERRORS.set(Mutex::new(Vec::new()));
+    let _ = SOURCES.set(Mutex::new(Vec::new()));
+
     if options.pedantic {
         PEDANTIC.store(true, std::sync::atomic::Ordering::Relaxed);
     }
