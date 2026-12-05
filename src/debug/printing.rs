@@ -123,12 +123,6 @@ fn ast_pretty_expression(
             ast_pretty_expression(&property.k, &child_prefix, true, "Property", output);
         }
 
-        crate::parser::ExpressionKind::NamespaceProperty(object, property) => {
-            ast_pretty_expression(&object.k, &child_prefix, false, "Namespace", output);
-
-            ast_pretty_expression(&property.k, &child_prefix, true, "Property", output);
-        }
-
         crate::parser::ExpressionKind::Index(target, index) => {
             ast_pretty_expression(&target.k, &child_prefix, false, "Item", output);
 
@@ -372,14 +366,6 @@ fn typed_ast_pretty_expression(
             let _ = writeln!(output, "{}├── Type: {}", child_prefix, type_pretty(&expr.t));
 
             typed_ast_pretty_expression(object, &child_prefix, false, "Object", output);
-
-            typed_ast_pretty_expression(property, &child_prefix, true, "Property", output);
-        }
-
-        crate::semantic::TypedExpressionKind::NamespaceProperty(namespace, property) => {
-            let _ = writeln!(output, "{}├── Type: {}", child_prefix, type_pretty(&expr.t));
-
-            typed_ast_pretty_expression(namespace, &child_prefix, false, "Namespace", output);
 
             typed_ast_pretty_expression(property, &child_prefix, true, "Property", output);
         }

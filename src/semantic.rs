@@ -49,7 +49,6 @@ pub enum TypedExpressionKind {
     Call(Box<TypedExpression>, Vec<TypedExpression>),
     Index(Box<TypedExpression>, Box<TypedExpression>),
     Property(Box<TypedExpression>, Box<TypedExpression>),
-    NamespaceProperty(Box<TypedExpression>, Box<TypedExpression>),
 }
 
 #[derive(PartialEq)]
@@ -182,13 +181,16 @@ impl Analyser {
                 result.push(t.v.clone());
             }
 
-            ExpressionKind::Property(lhs, rhs) | ExpressionKind::NamespaceProperty(lhs, rhs) => {
+            ExpressionKind::Property(lhs, rhs) => {
                 result.append(&mut self.flatten_expr(lhs)?);
                 result.append(&mut self.flatten_expr(rhs)?);
             }
 
             _ => {
-                error!("Bad Expression", self.source_id, expr.s, expr.e);
+                error!(
+                    "This Expression Is Disallowed As A Name",
+                    self.source_id, expr.s, expr.e
+                );
                 return None;
             }
         }
@@ -385,10 +387,6 @@ impl Analyser {
 
             tek::Index(ref lhs, _) => self.is_targetable(lhs),
 
-            tek::NamespaceProperty(ref lhs, ref rhs) => {
-                self.is_targetable(lhs) && self.is_targetable(rhs)
-            }
-
             tek::Property(ref lhs, ref rhs) => self.is_targetable(lhs) && self.is_targetable(rhs),
 
             _ => false,
@@ -416,7 +414,7 @@ impl Analyser {
                 _ => None,
             },
 
-            Property(_, _) | NamespaceProperty(_, _) => self
+            Property(_, _) => self
                 .get_object(expr)
                 .map(|obj| obj.typed.clone().unwrap_or(Type::Unknown)),
 
@@ -708,24 +706,6 @@ impl Analyser {
 
                 (
                     TypedExpressionKind::Property(Box::new(tlhs), Box::new(trhs)),
-                    t,
-                )
-            }
-
-            NamespaceProperty(lhs, rhs) => {
-                let t = match self.get_expression_type(expr) {
-                    Some(t) => t,
-                    None => {
-                        error!("Unknown Namespace Object", self.source_id, expr.s, expr.e);
-                        return TypedExpression::err();
-                    }
-                };
-
-                let tlhs = self.analyse_expression(lhs, false);
-                let trhs = self.analyse_expression(rhs, true);
-
-                (
-                    TypedExpressionKind::NamespaceProperty(Box::new(tlhs), Box::new(trhs)),
                     t,
                 )
             }

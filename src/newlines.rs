@@ -38,7 +38,6 @@ fn continues_statement(token: &tt) -> bool {
             | tt::Or
             | tt::Xor
             | tt::FullStop
-            | tt::DoubleColon
             | tt::Exponent
             | tt::Equals
     )

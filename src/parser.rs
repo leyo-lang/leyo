@@ -12,7 +12,6 @@ pub enum ExpressionKind {
     Call(Box<Expression>, Vec<Expression>),
     Index(Box<Expression>, Box<Expression>),
     Property(Box<Expression>, Box<Expression>),
-    NamespaceProperty(Box<Expression>, Box<Expression>),
 }
 
 #[derive(PartialEq, Clone, Debug)]
@@ -394,39 +393,6 @@ impl Parser {
                         lhss,
                         poste,
                     )
-                }
-
-                DoubleColon => {
-                    self.get();
-                    let Some(t) = self.peek() else {
-                        fatal!(
-                            "Namespace Access Followed By EOF",
-                            self.source_id,
-                            next.s,
-                            next.e
-                        )
-                    };
-
-                    if t.t != Identifier {
-                        error!(
-                            "Unexpected Token After Namespace Access",
-                            self.source_id, t.s, t.e
-                        );
-                        return Expression::err();
-                    }
-                    self.get();
-
-                    let ts = t.s;
-                    let te = t.e;
-
-                    lhs = Expression::new(
-                        Ek::NamespaceProperty(
-                            Box::new(lhs),
-                            Box::new(Expression::new(Ek::Atom(t), ts, te)),
-                        ),
-                        lhss,
-                        te,
-                    );
                 }
 
                 _ => break,

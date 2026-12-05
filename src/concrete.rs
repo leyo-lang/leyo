@@ -91,7 +91,7 @@ fn concrete_expression(
             }
         }
 
-        Ek::Index(lhs, index) | Ek::Property(lhs, index) | Ek::NamespaceProperty(lhs, index) => {
+        Ek::Index(lhs, index) | Ek::Property(lhs, index) => {
             concrete_expression(lhs, substitutions, source_id);
             concrete_expression(index, substitutions, source_id);
         }
