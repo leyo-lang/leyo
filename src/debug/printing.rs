@@ -165,6 +165,7 @@ fn ast_pretty_statement(
         crate::parser::StatementKind::Continue => "Continue".to_string(),
         crate::parser::StatementKind::Function(name, _, _, _) => format!("Function: {name}"),
         crate::parser::StatementKind::Return(_) => "Return".to_string(),
+        crate::parser::StatementKind::Import(_, _) => "Import".to_string(),
     };
 
     let _ = writeln!(output, "{}{}{}", prefix, branch, label);
@@ -225,6 +226,14 @@ fn ast_pretty_statement(
 
         crate::parser::StatementKind::Return(Some(value)) => {
             ast_pretty_expression(&value.k, &child_prefix, true, "Value", output);
+        }
+
+        crate::parser::StatementKind::Import(name, oas) => {
+            let oas_is_some = oas.is_some();
+            ast_pretty_expression(&name.k, &child_prefix, !oas_is_some, "Path", output);
+            if let Some(a) = oas {
+                ast_pretty_expression(&a.k, &child_prefix, true, "As", output);
+            }
         }
 
         _ => {}

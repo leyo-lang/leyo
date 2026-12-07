@@ -1,0 +1,3 @@
+ns export testing {
+    new const export b = 63
+}

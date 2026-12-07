@@ -7,4 +7,6 @@ pub mod errors;
 pub mod lexer;
 pub mod newlines;
 pub mod parser;
+pub mod resolver;
 pub mod semantic;
+pub mod stdlib;

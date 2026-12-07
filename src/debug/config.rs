@@ -5,6 +5,7 @@ pub struct Config {
     pub tokens: bool,
     pub newlines: bool,
     pub ast: bool,
+    pub modules: bool,
     pub semantic: bool,
     pub concrete: bool,
     pub time: bool,
@@ -15,13 +16,14 @@ impl Config {
         self.tokens = true;
         self.newlines = true;
         self.ast = true;
+        self.modules = true;
         self.time = true;
         self.semantic = true;
         self.concrete = true;
     }
 
     pub fn any(&self) -> bool {
-        self.tokens || self.newlines || self.ast || self.semantic || self.concrete
+        self.tokens || self.newlines || self.ast || self.modules || self.semantic || self.concrete
     }
 
     pub fn enable_flag(&mut self, name: &str) {
@@ -33,6 +35,7 @@ impl Config {
             "semantic" => self.semantic = true,
             "time" | "timings" => self.time = true,
             "concrete" => self.concrete = true,
+            "modules" => self.modules = true,
             other => {
                 fatal!(
                     format!("Unknown debug flag: '{other}'").as_str(),

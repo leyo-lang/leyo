@@ -34,3 +34,4 @@ personal/
 .vscode
 *.log
 !benches/*.leyo
+!std/*.leyo

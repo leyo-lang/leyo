@@ -52,6 +52,7 @@ pub enum StatementKind {
     Continue,
     Function(String, Vec<Expression>, Box<Statement>, bool),
     Return(Option<Expression>),
+    Import(Expression, Option<Expression>),
 }
 
 #[derive(PartialEq, Clone, Debug)]
@@ -62,7 +63,7 @@ pub struct Statement {
 }
 
 impl Statement {
-    fn new(k: StatementKind, s: usize, e: usize) -> Self {
+    pub const fn new(k: StatementKind, s: usize, e: usize) -> Self {
         Statement { k, s, e }
     }
 
@@ -872,6 +873,22 @@ impl Parser {
                     t.s,
                     stmte,
                 )
+            }
+
+            "import" => {
+                let path = self.parse_expression(BindingPower::default());
+
+                let ident = if self
+                    .peek()
+                    .is_some_and(|x| x.t == Identifier && x.v == "as")
+                {
+                    self.get();
+                    Some(self.parse_expression(BindingPower::default()))
+                } else {
+                    None
+                };
+
+                Statement::new(Sk::Import(path, ident), t.s, self.last_token.e)
             }
 
             _ => {

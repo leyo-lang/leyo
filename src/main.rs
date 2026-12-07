@@ -1,6 +1,7 @@
+use std::path::PathBuf;
 use std::time::Instant;
 
-use leyo::{cli, concrete, debug, errors, lexer, newlines, parser, semantic};
+use leyo::{cli, concrete, debug, errors, lexer, newlines, parser, resolver, semantic};
 use leyo::{fatal, instant_info};
 
 #[derive(Clone)]
@@ -10,15 +11,12 @@ struct FileData {
 }
 
 fn register_file(filepath: &str) -> FileData {
-    let contents = std::fs::read_to_string(filepath);
-    if contents.is_err() {
+    let Ok(contents) = std::fs::read_to_string(filepath) else {
         fatal!(
             format!("Could Not Open File {filepath}").as_str(),
             "Check there is not a typo in the name and that the file exists."
         );
-    }
-
-    let contents = contents.unwrap();
+    };
 
     let id = errors::add_source(
         filepath.to_string(),
@@ -137,7 +135,31 @@ fn pipeline(o: &cli::Options, filepath: &String) {
 
     let split = Instant::now();
 
-    let semantic_result = semantic::analyse(parser_result, filedata.id);
+    let module_result = resolver::resolve(parser_result, PathBuf::from(filepath), filedata.id);
+
+    if o.debug.modules {
+        debug::logging::write_to(
+            "module_result",
+            &debug::printing::ast_pretty_print(&module_result),
+        );
+    }
+
+    output_timings(o, filepath, "Modules", start, split);
+
+    if errors::has_errors() {
+        fatal!("Errors Found After Modules")
+    }
+
+    if o.stop_at == cli::Stage::PreBuild {
+        if errors::has_any() {
+            errors::print_all();
+        }
+        return;
+    }
+
+    let split = Instant::now();
+
+    let semantic_result = semantic::analyse(module_result, filedata.id);
 
     if o.debug.semantic {
         debug::logging::write_to(
