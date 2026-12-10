@@ -297,7 +297,7 @@ impl Parser {
                 Expression::new(Ek::Binary(Box::new(lhs), op, Box::new(rhs)), lhss, rhse)
             }
             None => {
-                error!("Unexpexted Token", self.source_id, op.s, op.e);
+                error!("Unexpected Token", self.source_id, op.s, op.e);
                 Expression::err()
             }
         }
@@ -902,15 +902,58 @@ impl Parser {
                         Some(eq) if eq.t == Equals => {
                             let value = self.parse_expression(BindingPower::default());
                             let valuee = value.e;
+
                             Statement::new(Sk::Assignment(target, value), ts, valuee)
                         }
+
+                        Some(op)
+                            if matches!(
+                                op.t,
+                                PlusEquals
+                                    | MinusEquals
+                                    | MultiplyEquals
+                                    | DivideEquals
+                                    | ModulousEquals
+                                    | ExponentEquals
+                            ) =>
+                        {
+                            let (binary_type, binary_value) = match op.t {
+                                PlusEquals => (Plus, "+"),
+                                MinusEquals => (Minus, "-"),
+                                MultiplyEquals => (Multiply, "*"),
+                                DivideEquals => (Divide, "/"),
+                                ModulousEquals => (Modulous, "%"),
+                                ExponentEquals => (Exponent, "^"),
+                                _ => unreachable!(),
+                            };
+
+                            let value = self.parse_expression(BindingPower::default());
+                            let valuee = value.e;
+
+                            let binary_op = crate::lexer::Token {
+                                t: binary_type,
+                                v: binary_value.to_string(),
+                                s: op.s,
+                                e: op.e,
+                            };
+
+                            let result = Expression::new(
+                                Ek::Binary(Box::new(target.clone()), binary_op, Box::new(value)),
+                                target.s,
+                                valuee,
+                            );
+
+                            Statement::new(Sk::Assignment(target, result), ts, valuee)
+                        }
+
                         Some(other) => {
                             error!(
-                                "Expected '=' after assignment target",
+                                "Expected Assignment Operator",
                                 self.source_id, other.s, other.e
                             );
                             Statement::err()
                         }
+
                         None => {
                             error!(
                                 "Unexpected EOF in assignment",
@@ -923,6 +966,7 @@ impl Parser {
                     let expr = self.parse_expression(BindingPower::default());
                     let exprs = expr.s;
                     let expre = expr.e;
+
                     Statement::new(Sk::Evaluation(expr), exprs, expre)
                 }
             }

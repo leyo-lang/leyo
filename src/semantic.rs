@@ -427,8 +427,7 @@ impl Analyser {
 
         if *t == Type::Integer {
             match op.t {
-                Plus | PlusEquals | Minus | MinusEquals | Multiply | MultiplyEquals | Modulous
-                | ModulousEquals | Increment | Decrement => (true, Type::Integer),
+                Plus | Minus | Multiply | Modulous => (true, Type::Integer),
 
                 Divide | DivideEquals | Exponent | ExponentEquals => (true, Type::Float),
 
@@ -439,10 +438,7 @@ impl Analyser {
             }
         } else if *t == Type::Float {
             match op.t {
-                Plus | PlusEquals | Minus | MinusEquals | Multiply | MultiplyEquals | Divide
-                | DivideEquals | Exponent | ExponentEquals | Modulous | ModulousEquals => {
-                    (true, Type::Float)
-                }
+                Plus | Minus | Multiply | Divide | Exponent | Modulous => (true, Type::Float),
 
                 Increment | Decrement => (true, Type::Float),
 
@@ -463,7 +459,7 @@ impl Analyser {
             }
         } else if *t == Type::String {
             match op.t {
-                Plus | PlusEquals => (true, Type::String),
+                Plus => (true, Type::String),
                 EqualTo | NotEqualTo => (true, Type::Bool),
 
                 _ => (false, Type::Unknown),

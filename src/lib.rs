@@ -4,6 +4,7 @@ pub mod cli;
 pub mod concrete;
 pub mod debug;
 pub mod errors;
+pub mod ir;
 pub mod lexer;
 pub mod newlines;
 pub mod parser;

@@ -1,0 +1,710 @@
+use crate::ice;
+use std::collections::HashMap;
+
+#[derive(Clone, Copy)]
+struct FunctionId(usize);
+
+#[derive(Clone, Copy)]
+struct BlockId(usize);
+
+#[derive(Clone, Copy)]
+struct VariableId(usize);
+
+#[derive(Clone, Copy)]
+struct TemporaryId(usize);
+
+#[derive(Clone, Copy)]
+struct ConstantId(usize);
+
+enum Value {
+    String(String),
+    Integer(i64),
+    Float(f64),
+    Character(char),
+    Function(FunctionId),
+}
+
+#[derive(Clone, Copy)]
+enum Registered {
+    Constant(ConstantId),
+    Variable(VariableId),
+    Block(BlockId),
+    Function(FunctionId),
+}
+
+#[derive(Clone, Copy)]
+enum Location {
+    Variable(VariableId),
+    Constant(ConstantId),
+    Temporary(TemporaryId),
+    //Block(usize),
+}
+
+struct LoopContext {
+    condition: BlockId,
+    exit: BlockId,
+}
+
+struct Function {
+    entry: BlockId,
+    params: usize,
+}
+
+enum InstructionType {
+    Add(Location, Location, Location), // dest, lhs, rhs
+    Sub(Location, Location, Location), // dest, lhs, rhs
+    Mul(Location, Location, Location), // dest, lhs, rhs
+    Div(Location, Location, Location), // dest, lhs, rhs
+    Exp(Location, Location, Location), // dest, lhs, rhs
+    Mod(Location, Location, Location), // dest, lhs, rhs
+    Gt(Location, Location, Location),  // dest, lhs, rhs
+    Lt(Location, Location, Location),  // dest, lhs, rhs
+    Gte(Location, Location, Location), // dest, lhs, rhs
+    Lte(Location, Location, Location), // dest, lhs, rhs
+    Eq(Location, Location, Location),  // dest, lhs, rhs
+    Neq(Location, Location, Location), // dest, lhs, rhs
+
+    Neg(Location, Location), // dest, rhs
+    Not(Location, Location), // dest, rhs
+
+    Store(Location, Location), // store value in register
+
+    Jump(BlockId),             // block loc
+    JumpIf(BlockId, Location), // block loc, value of condition
+    JumpReturn(BlockId),       // same as jump but come back to caller afterwards
+
+    Call(Location, Location, Vec<Location>), // dest, block, params
+    LoadFunction(Location, FunctionId),      // dest, func-id
+    Return(Option<Location>),                // optional value
+
+    NewArray(Location, Vec<Location>),      // dest, elements
+    SetIndex(Location, Location, Location), // array, index, value
+    GetIndex(Location, Location, Location), // dest, array, index
+
+    SetProperty(Location, String, Location), // item, property, value
+    GetProperty(Location, Location, String), // dest, item, property
+}
+
+struct Instruction {
+    pub k: InstructionType,
+    pub s: usize,
+    pub e: usize,
+}
+
+struct InstructionBlock {
+    instructions: Vec<Instruction>,
+}
+
+pub struct InstructionSet {
+    instructions: Vec<InstructionBlock>,
+    constants: Vec<Value>,
+    functions: Vec<Function>,
+}
+
+struct Lowerer {
+    source_id: usize,
+    result: Vec<InstructionBlock>,
+    current: Vec<Instruction>,
+    constants: Vec<Value>,
+    registry: HashMap<String, Registered>,
+    variables: usize,
+    temporaries: usize,
+    loops: LoopContext,
+    functions: Vec<Function>,
+}
+
+impl Lowerer {
+    fn new(id: usize) -> Self {
+        Lowerer {
+            source_id: id,
+            result: Vec::new(),
+            current: Vec::new(),
+            constants: Vec::new(),
+            registry: HashMap::new(),
+            variables: 0,
+            temporaries: 0,
+            loops: LoopContext {
+                condition: BlockId(0),
+                exit: BlockId(0),
+            },
+            functions: Vec::new(),
+        }
+    }
+
+    fn finish(self) -> InstructionSet {
+        InstructionSet {
+            instructions: self.result,
+            constants: self.constants,
+            functions: self.functions,
+        }
+    }
+
+    fn emit(&mut self, inst: InstructionType, s: usize, e: usize) {
+        self.current.push(Instruction { k: inst, s, e });
+    }
+
+    fn register_const(&mut self, value: Value) -> ConstantId {
+        let cid = ConstantId(self.constants.len());
+        self.constants.push(value);
+        cid
+    }
+
+    fn register_variable(&mut self, name: String) -> VariableId {
+        let id = VariableId(self.variables);
+        self.variables += 1;
+
+        self.registry.insert(name, Registered::Variable(id));
+
+        id
+    }
+
+    fn shadow_variable(&mut self, name: String) -> VariableId {
+        let id = VariableId(self.variables);
+        self.variables += 1;
+
+        self.registry.insert(name, Registered::Variable(id));
+
+        id
+    }
+
+    fn register_temporary(&mut self) -> Location {
+        let id = TemporaryId(self.temporaries);
+        self.temporaries += 1;
+
+        Location::Temporary(id)
+    }
+
+    fn register_block(&mut self, name: String, loc: BlockId) {
+        self.registry.insert(name, Registered::Block(loc));
+    }
+
+    fn register_function(&mut self, name: String, id: FunctionId) {
+        self.registry.insert(name, Registered::Function(id));
+    }
+
+    fn lower_expression(&mut self, expr: crate::semantic::TypedExpression) -> Location {
+        use crate::semantic::TypedExpressionKind::*;
+
+        match expr.k {
+            Atom(token) => {
+                use crate::lexer::TokenType::*;
+
+                match token.t {
+                    Integer => {
+                        let Ok(as_int) = token.v.parse() else {
+                            ice!("Not An Integer")
+                        };
+
+                        Location::Constant(self.register_const(Value::Integer(as_int)))
+                    }
+
+                    String => Location::Constant(self.register_const(Value::String(token.v))),
+
+                    Character => {
+                        let Some(as_char) = token.v.chars().next() else {
+                            ice!("Character Value Is Empty")
+                        };
+
+                        Location::Constant(self.register_const(Value::Character(as_char)))
+                    }
+
+                    Float => {
+                        let Ok(as_float) = token.v.parse() else {
+                            ice!("Not A Float")
+                        };
+
+                        Location::Constant(self.register_const(Value::Float(as_float)))
+                    }
+
+                    Identifier => {
+                        let reg = self.registry.get(&token.v).copied();
+                        match reg {
+                            Some(Registered::Variable(id)) => Location::Variable(id),
+
+                            Some(Registered::Constant(id)) => Location::Constant(id),
+
+                            Some(Registered::Block(_)) => {
+                                ice!("Cannot Use Block As Value")
+                            }
+
+                            Some(Registered::Function(id)) => {
+                                let dest = self.register_temporary();
+
+                                self.emit(InstructionType::LoadFunction(dest, id), expr.s, expr.e);
+
+                                dest
+                            }
+
+                            None => {
+                                ice!("Undefined Variable")
+                            }
+                        }
+                    }
+
+                    _ => {
+                        ice!("Illegal Atom Value In Expression")
+                    }
+                }
+            }
+
+            Binary(lhs, op, rhs) => {
+                use crate::lexer::TokenType::*;
+
+                let llhs = self.lower_expression(*lhs);
+                let lrhs = self.lower_expression(*rhs);
+
+                let dest = self.register_temporary();
+
+                match op.t {
+                    Plus => self.emit(InstructionType::Add(dest, llhs, lrhs), expr.s, expr.e),
+                    Minus => self.emit(InstructionType::Sub(dest, llhs, lrhs), expr.s, expr.e),
+                    Multiply => self.emit(InstructionType::Mul(dest, llhs, lrhs), expr.s, expr.e),
+                    Divide => self.emit(InstructionType::Div(dest, llhs, lrhs), expr.s, expr.e),
+                    Exponent => self.emit(InstructionType::Exp(dest, llhs, lrhs), expr.s, expr.e),
+                    Modulous => self.emit(InstructionType::Mod(dest, llhs, lrhs), expr.s, expr.e),
+                    GreaterThan => self.emit(InstructionType::Gt(dest, llhs, lrhs), expr.s, expr.e),
+                    LessThan => self.emit(InstructionType::Lt(dest, llhs, lrhs), expr.s, expr.e),
+                    GreaterThanEqual => {
+                        self.emit(InstructionType::Gte(dest, llhs, lrhs), expr.s, expr.e)
+                    }
+                    LessThanEqual => {
+                        self.emit(InstructionType::Lte(dest, llhs, lrhs), expr.s, expr.e)
+                    }
+                    EqualTo => self.emit(InstructionType::Eq(dest, llhs, lrhs), expr.s, expr.e),
+                    NotEqualTo => self.emit(InstructionType::Neq(dest, llhs, lrhs), expr.s, expr.e),
+                    _ => ice!("Unallowed Binary Operator"),
+                };
+
+                dest
+            }
+
+            Unary(op, rhs) => {
+                // not / minus
+                use crate::lexer::TokenType::*;
+
+                let lrhs = self.lower_expression(*rhs);
+                let dest = self.register_temporary();
+
+                match op.t {
+                    Minus => self.emit(InstructionType::Neg(dest, lrhs), expr.s, expr.e),
+                    Not => self.emit(InstructionType::Not(dest, lrhs), expr.s, expr.e),
+                    _ => ice!("Unallowed Unary Operator"),
+                };
+
+                dest
+            }
+
+            Array(items) => {
+                let items = items
+                    .into_iter()
+                    .map(|item| self.lower_expression(item))
+                    .collect::<Vec<_>>();
+
+                let dest = self.register_temporary();
+
+                self.emit(InstructionType::NewArray(dest, items), expr.s, expr.e);
+
+                dest
+            }
+
+            Call(callee, params) => {
+                let dest = self.register_temporary();
+
+                let callee = self.lower_expression(*callee);
+
+                let params = params
+                    .into_iter()
+                    .map(|param| self.lower_expression(param))
+                    .collect::<Vec<_>>();
+
+                self.emit(InstructionType::Call(dest, callee, params), expr.s, expr.e);
+
+                dest
+            }
+
+            Index(name, index) => {
+                let dest = self.register_temporary();
+
+                let array = self.lower_expression(*name);
+
+                let loc = self.lower_expression(*index);
+
+                self.emit(InstructionType::GetIndex(dest, array, loc), expr.s, expr.e);
+
+                dest
+            }
+
+            Property(lhs, rhs) => {
+                let object = self.lower_expression(*lhs);
+
+                let crate::semantic::TypedExpressionKind::Atom(token) = rhs.k else {
+                    ice!("Expected Property Identifier")
+                };
+
+                let dest = self.register_temporary();
+
+                self.emit(
+                    InstructionType::GetProperty(dest, object, token.v),
+                    expr.s,
+                    expr.e,
+                );
+
+                dest
+            }
+
+            Error => ice!("Uncaught Error Corrupted Typed AST"),
+        }
+    }
+
+    fn lower_statement(&mut self, stmt: crate::semantic::TypedStatement) {
+        use crate::semantic::TypedStatementKind::*;
+
+        let inst_kind = match stmt.k {
+            Block(name, body) => {
+                let id = BlockId(self.result.len());
+
+                let previous = std::mem::take(&mut self.current);
+
+                for stmt in body {
+                    self.lower_statement(stmt);
+                }
+
+                let instructions = std::mem::replace(&mut self.current, previous);
+
+                self.result.push(InstructionBlock { instructions });
+
+                if let Some(name) = name {
+                    // register name as redirect to block
+                    self.register_block(name, id);
+
+                    None
+                } else {
+                    Some(InstructionType::JumpReturn(id))
+                }
+            }
+
+            VariableDeclaration(name, expr) | ConstantDeclaration(name, expr) => {
+                let crate::semantic::TypedExpressionKind::Atom(atom) = name.k else {
+                    ice!("Expected Single Identifier Name")
+                };
+
+                let var_id = self.register_variable(atom.v);
+
+                let value = self.lower_expression(expr);
+
+                Some(InstructionType::Store(Location::Variable(var_id), value))
+            }
+
+            Assignment(name, expr) => {
+                let value = self.lower_expression(expr);
+
+                match name.k {
+                    crate::semantic::TypedExpressionKind::Atom(token) => {
+                        let assign_to = self.shadow_variable(token.v);
+
+                        Some(InstructionType::Store(Location::Variable(assign_to), value))
+                    }
+
+                    crate::semantic::TypedExpressionKind::Index(array, index) => {
+                        let array = self.lower_expression(*array);
+                        let index = self.lower_expression(*index);
+
+                        Some(InstructionType::SetIndex(array, index, value))
+                    }
+
+                    crate::semantic::TypedExpressionKind::Property(object, property) => {
+                        let object = self.lower_expression(*object);
+
+                        let crate::semantic::TypedExpressionKind::Atom(token) = property.k else {
+                            ice!("Expected Property Identifier")
+                        };
+
+                        Some(InstructionType::SetProperty(object, token.v, value))
+                    }
+
+                    _ => {
+                        ice!("Invalid Assignment Target")
+                    }
+                }
+            }
+
+            Evaluation(expr) => {
+                self.lower_expression(expr);
+                None
+            }
+
+            Loop(condition, body) => {
+                // reserve
+                let condition_id = BlockId(self.result.len());
+                let body_id = BlockId(self.result.len() + 1);
+                let exit_id = BlockId(self.result.len() + 2);
+
+                let previous = std::mem::take(&mut self.current);
+
+                let prev_loop_context = std::mem::replace(
+                    &mut self.loops,
+                    LoopContext {
+                        condition: condition_id,
+                        exit: exit_id,
+                    },
+                );
+
+                // jump cond block
+                self.emit(InstructionType::Jump(condition_id), stmt.s, stmt.e);
+
+                // cond block
+                let condition_instructions = {
+                    let condition = self.lower_expression(condition);
+
+                    self.emit(InstructionType::JumpIf(body_id, condition), stmt.s, stmt.e);
+
+                    self.emit(InstructionType::Jump(exit_id), stmt.s, stmt.e);
+
+                    std::mem::take(&mut self.current)
+                };
+
+                self.result.push(InstructionBlock {
+                    instructions: condition_instructions,
+                });
+
+                let body_instructions = {
+                    self.lower_statement(*body);
+
+                    self.emit(InstructionType::Jump(condition_id), stmt.s, stmt.e);
+
+                    std::mem::take(&mut self.current)
+                };
+
+                self.result.push(InstructionBlock {
+                    instructions: body_instructions,
+                });
+
+                self.current = previous;
+
+                self.loops = prev_loop_context;
+
+                None
+            }
+
+            Repeat(amount, opt_as, body) => {
+                let condition_id = BlockId(self.result.len());
+                let body_id = BlockId(self.result.len() + 1);
+                let exit_id = BlockId(self.result.len() + 2);
+
+                let previous = std::mem::take(&mut self.current);
+                let previous_registry = self.registry.clone();
+
+                let prev_loop_context = std::mem::replace(
+                    &mut self.loops,
+                    LoopContext {
+                        condition: condition_id,
+                        exit: exit_id,
+                    },
+                );
+
+                // Evaluate amount once.
+                let amount = self.lower_expression(amount);
+
+                // Internal counter.
+                let counter = self.register_variable(format!("$repeat_counter_{}", self.variables));
+
+                let counter_loc = Location::Variable(counter);
+
+                let zero = Location::Constant(self.register_const(Value::Integer(0)));
+
+                self.emit(InstructionType::Store(counter_loc, zero), stmt.s, stmt.e);
+
+                // Expose counter to body if requested.
+                if let Some(name) = opt_as {
+                    let crate::semantic::TypedExpressionKind::Atom(token) = name.k else {
+                        ice!("Expected Repeat Variable Identifier")
+                    };
+
+                    self.registry.insert(token.v, Registered::Variable(counter));
+                }
+
+                self.emit(InstructionType::Jump(condition_id), stmt.s, stmt.e);
+
+                // Condition block.
+                let condition_instructions = {
+                    //let counter_value = self.register_temporary();
+                    let condition = self.register_temporary();
+
+                    self.emit(
+                        InstructionType::Lt(condition, counter_loc, amount),
+                        stmt.s,
+                        stmt.e,
+                    );
+
+                    self.emit(InstructionType::JumpIf(body_id, condition), stmt.s, stmt.e);
+
+                    self.emit(InstructionType::Jump(exit_id), stmt.s, stmt.e);
+
+                    std::mem::take(&mut self.current)
+                };
+
+                self.result.push(InstructionBlock {
+                    instructions: condition_instructions,
+                });
+
+                // Body block.
+                let body_instructions = {
+                    self.lower_statement(*body);
+
+                    // Increment counter.
+                    let one = Location::Constant(self.register_const(Value::Integer(1)));
+                    let next = self.register_temporary();
+
+                    self.emit(InstructionType::Add(next, counter_loc, one), stmt.s, stmt.e);
+
+                    self.emit(InstructionType::Store(counter_loc, next), stmt.s, stmt.e);
+
+                    self.emit(InstructionType::Jump(condition_id), stmt.s, stmt.e);
+
+                    std::mem::take(&mut self.current)
+                };
+
+                self.result.push(InstructionBlock {
+                    instructions: body_instructions,
+                });
+
+                self.current = previous;
+                self.registry = previous_registry;
+                self.loops = prev_loop_context;
+
+                None
+            }
+            Break => Some(InstructionType::Jump(self.loops.exit)),
+
+            Continue => Some(InstructionType::Jump(self.loops.condition)),
+
+            Return(expr) => {
+                let value = expr.map(|expr| self.lower_expression(expr));
+
+                Some(InstructionType::Return(value))
+            }
+
+            Function(name, params, body, _ret_type) => {
+                let function_id = FunctionId(self.functions.len());
+
+                self.register_function(name, function_id);
+
+                // save state
+                let previous_current = std::mem::take(&mut self.current);
+                let previous_registry = self.registry.clone();
+                let previous_loops = std::mem::replace(
+                    &mut self.loops,
+                    LoopContext {
+                        condition: BlockId(0),
+                        exit: BlockId(0),
+                    },
+                );
+
+                let entry = BlockId(self.result.len());
+
+                self.functions.push(crate::ir::Function {
+                    entry,
+                    params: params.len(),
+                });
+
+                for param in params {
+                    let crate::semantic::TypedExpressionKind::Atom(token) = param.k else {
+                        ice!("Expected Parameter Identifier")
+                    };
+
+                    self.register_variable(token.v);
+                }
+
+                for stmt in body {
+                    self.lower_statement(stmt);
+                }
+
+                let instructions = std::mem::take(&mut self.current);
+
+                self.result.push(InstructionBlock { instructions });
+
+                // restore state
+                self.current = previous_current;
+                self.registry = previous_registry;
+                self.loops = previous_loops;
+
+                None
+            }
+
+            If(condition, body, els) => {
+                let then_id = BlockId(self.result.len());
+                let else_id = BlockId(self.result.len() + 1);
+                let continuation_id = BlockId(self.result.len() + 2);
+
+                let condition_value = self.lower_expression(condition);
+
+                self.emit(
+                    InstructionType::JumpIf(then_id, condition_value),
+                    stmt.s,
+                    stmt.e,
+                );
+
+                self.emit(InstructionType::Jump(else_id), stmt.s, stmt.e);
+
+                let previous = std::mem::take(&mut self.current);
+
+                // then
+                self.lower_statement(*body);
+
+                self.emit(InstructionType::Jump(continuation_id), stmt.s, stmt.e);
+
+                let then_instructions = std::mem::take(&mut self.current);
+
+                self.result.push(InstructionBlock {
+                    instructions: then_instructions,
+                });
+
+                // else
+                if let Some(els) = els {
+                    self.lower_statement(*els);
+                }
+
+                self.emit(InstructionType::Jump(continuation_id), stmt.s, stmt.e);
+
+                let else_instructions = std::mem::take(&mut self.current);
+
+                self.result.push(InstructionBlock {
+                    instructions: else_instructions,
+                });
+
+                self.current = previous;
+
+                None
+            }
+
+            Error => {
+                ice!("Uncaught Error Corrupted Typed AST")
+            }
+        };
+
+        if let Some(ik) = inst_kind {
+            self.emit(ik, stmt.s, stmt.e)
+        }
+    }
+
+    fn lower_statement_vec(&mut self, stmts: crate::semantic::TypedProgram) -> InstructionBlock {
+        // self.current has been mem::taked so is default value
+
+        for stmt in stmts {
+            self.lower_statement(stmt)
+        }
+
+        InstructionBlock {
+            instructions: std::mem::take(&mut self.current),
+        }
+    }
+}
+
+pub fn lower(typed_program: crate::semantic::TypedProgram, id: usize) -> InstructionSet {
+    let mut lowerer = Lowerer::new(id);
+
+    let result = lowerer.lower_statement_vec(typed_program);
+    lowerer.result.push(result);
+
+    lowerer.finish()
+}
