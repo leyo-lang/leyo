@@ -267,6 +267,8 @@ pub fn ice_wrapper(message: Option<&str>) -> ! {
         location.column()
     );
 
+    println!("Please Report This Along With Above Metadata");
+
     exit(1);
 }
 
