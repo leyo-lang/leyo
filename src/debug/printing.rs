@@ -506,11 +506,12 @@ fn print_ir_consts(output: &mut String, consts: &[crate::ir::Value]) {
     let _ = writeln!(output, "Constants: ");
 
     for c in consts {
-        let _ = writeln!(output, "  {:#?}", c);
+        let _ = writeln!(output, "  {:?}", c);
     }
 
-    let _ = write!(output, "\n\n");
+    let _ = writeln!(output);
 }
+
 fn print_ir_instruction(output: &mut String, inst: &crate::ir::Instruction) {
     use crate::ir::{InstructionType::*, Location};
     use std::fmt::Write;
@@ -532,6 +533,7 @@ fn print_ir_instruction(output: &mut String, inst: &crate::ir::Instruction) {
             Location::Variable(id) => format!("v{}", id.0),
             Location::Constant(id) => format!("c{}", id.0),
             Location::Temporary(id) => format!("t{}", id.0),
+            Location::Error => "err".to_string(),
         }
     }
 
@@ -609,14 +611,25 @@ fn print_ir_instruction(output: &mut String, inst: &crate::ir::Instruction) {
 }
 
 pub fn print_ir(ir: &crate::ir::InstructionSet) -> String {
+    use std::fmt::Write;
+
     let mut output = String::from("IR:\n\n");
 
     print_ir_consts(&mut output, &ir.constants);
 
-    for inst_block in &ir.instructions {
+    for (id, inst_block) in ir.instructions.iter().enumerate() {
+        let _ = writeln!(output, "b{}:", id);
+
         for inst in &inst_block.instructions {
-            print_ir_instruction(&mut output, inst);
+            let mut instruction = String::new();
+            print_ir_instruction(&mut instruction, inst);
+
+            for line in instruction.lines() {
+                let _ = writeln!(output, "  {}", line);
+            }
         }
+
+        let _ = writeln!(output);
     }
 
     output
