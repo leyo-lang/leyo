@@ -295,7 +295,7 @@ impl Analyser {
                 kind: ObjectKind::Item(t.clone()),
                 typed: Some(t.clone()),
                 mutable,
-                exported,
+                exported: false,
                 usages: 0.into(),
                 s,
                 e,
@@ -320,14 +320,16 @@ impl Analyser {
             return;
         };
 
-        let scp_objs = scp.objects;
+        let export_all = scp.exported;
         let name = scp.name;
-        let mut add_to = HashMap::new();
+        let is_global = scp.is_global;
 
-        for (n, obj) in scp_objs {
-            if obj.exported {
+        let mut exported_objects = HashMap::new();
+
+        for (n, obj) in scp.objects {
+            if export_all || obj.exported {
                 if !allow_exports {
-                    if scp.is_global {
+                    if is_global {
                         warn!(
                             "Exports Are Disallowed Here",
                             self.source_id, obj.s, obj.e, "check if this is a double export"
@@ -335,10 +337,12 @@ impl Analyser {
                     } else {
                         warn!("Exports Are Disallowed Here", self.source_id, obj.s, obj.e);
                     }
+
                     continue;
                 }
+
                 if name.is_some() {
-                    add_to.insert(n, obj);
+                    exported_objects.insert(n, obj);
                 } else {
                     warn!("Export In Unnamed Scope", self.source_id, obj.s, obj.e);
                 }
@@ -356,7 +360,7 @@ impl Analyser {
             }
         }
 
-        if !add_to.is_empty()
+        if !exported_objects.is_empty()
             && let Some(name) = name
         {
             let Some(parent) = self.scopes.last_mut() else {
@@ -368,10 +372,13 @@ impl Analyser {
                 name.clone(),
                 Object {
                     name,
-                    kind: ObjectKind::Namespace(add_to),
+                    kind: ObjectKind::Namespace(exported_objects),
                     typed: None,
                     mutable: false,
-                    exported: scp.exported,
+
+                    // Preserve the namespace's original export metadata.
+                    exported: export_all,
+
                     usages: std::cell::Cell::from(0),
                     s,
                     e,
@@ -874,8 +881,8 @@ impl Analyser {
                 TypedStatementKind::Function(name, tparams, tbody, ret)
             }
 
-            Sk::VariableDeclaration(ref name, ref value, exported)
-            | Sk::ConstantDeclaration(ref name, ref value, exported) => {
+            Sk::VariableDeclaration(ref name, ref value, _)
+            | Sk::ConstantDeclaration(ref name, ref value, _) => {
                 let is_const = matches!(statement.k, Sk::ConstantDeclaration(..));
                 let tname = self.analyse_expression(name, true);
                 let tvalue = self.analyse_expression(value, false);
@@ -906,7 +913,7 @@ impl Analyser {
                                 kind: ObjectKind::Namespace(HashMap::new()),
                                 typed: None,
                                 mutable: false,
-                                exported,
+                                exported: false,
                                 usages: 0.into(),
                                 s: statement.s,
                                 e: statement.e,
@@ -941,7 +948,7 @@ impl Analyser {
                         kind: ObjectKind::Item(tvalue.t.clone()),
                         typed: Some(tvalue.t.clone()),
                         mutable: !is_const,
-                        exported,
+                        exported: false,
                         usages: 0.into(),
                         s: statement.s,
                         e: statement.e,

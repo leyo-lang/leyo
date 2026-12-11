@@ -1,4 +1,4 @@
-use crate::ice;
+use crate::{error, ice};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug)]
@@ -6,6 +6,9 @@ pub struct FunctionId(pub usize);
 
 #[derive(Clone, Copy)]
 pub struct BlockId(pub usize);
+
+#[derive(Clone, Copy, Debug)]
+pub struct NamespaceId(pub usize);
 
 #[derive(Clone, Copy)]
 pub struct VariableId(pub usize);
@@ -35,6 +38,7 @@ pub enum Registered {
 
 #[derive(Clone, Copy)]
 pub enum Location {
+    Error,
     Variable(VariableId),
     Constant(ConstantId),
     Temporary(TemporaryId),
@@ -112,6 +116,7 @@ struct Lowerer {
     temporaries: usize,
     loops: LoopContext,
     functions: Vec<Function>,
+    current_namespace: Option<String>,
 }
 
 impl Lowerer {
@@ -129,6 +134,7 @@ impl Lowerer {
                 exit: BlockId(0),
             },
             functions: Vec::new(),
+            current_namespace: None,
         }
     }
 
@@ -144,6 +150,18 @@ impl Lowerer {
         self.current.push(Instruction { k: inst, s, e });
     }
 
+    fn symbol_name(&self, name: &str) -> String {
+        match &self.current_namespace {
+            Some(ns) => format!("{ns}.{name}"),
+            None => name.to_string(),
+        }
+    }
+
+    fn resolve_namespace_member(&self, namespace: &str, member: &str) -> Option<Registered> {
+        let name = format!("{namespace}.{member}");
+        self.registry.get(&name).copied()
+    }
+
     fn register_const(&mut self, value: Value) -> ConstantId {
         let cid = ConstantId(self.constants.len());
         self.constants.push(value);
@@ -151,6 +169,8 @@ impl Lowerer {
     }
 
     fn register_variable(&mut self, name: String) -> VariableId {
+        let name = self.symbol_name(&name);
+
         let id = VariableId(self.variables);
         self.variables += 1;
 
@@ -160,6 +180,8 @@ impl Lowerer {
     }
 
     fn shadow_variable(&mut self, name: String) -> VariableId {
+        let name = self.symbol_name(&name);
+
         let id = VariableId(self.variables);
         self.variables += 1;
 
@@ -176,11 +198,37 @@ impl Lowerer {
     }
 
     fn register_block(&mut self, name: String, loc: BlockId) {
+        let name = self.symbol_name(&name);
         self.registry.insert(name, Registered::Block(loc));
     }
 
     fn register_function(&mut self, name: String, id: FunctionId) {
+        let name = self.symbol_name(&name);
         self.registry.insert(name, Registered::Function(id));
+    }
+
+    fn flatten_typed_property(expr: &crate::semantic::TypedExpression) -> Option<Vec<String>> {
+        use crate::semantic::TypedExpressionKind::*;
+
+        match &expr.k {
+            Atom(token) if token.t == crate::lexer::TokenType::Identifier => {
+                Some(vec![token.v.clone()])
+            }
+
+            Property(lhs, rhs) => {
+                let mut path = Self::flatten_typed_property(lhs)?;
+
+                let Atom(token) = &rhs.k else {
+                    return None;
+                };
+
+                path.push(token.v.clone());
+
+                Some(path)
+            }
+
+            _ => None,
+        }
     }
 
     fn lower_expression(&mut self, expr: crate::semantic::TypedExpression) -> Location {
@@ -218,14 +266,24 @@ impl Lowerer {
                     }
 
                     Identifier => {
-                        let reg = self.registry.get(&token.v).copied();
+                        let qualified = self
+                            .current_namespace
+                            .as_ref()
+                            .map(|ns| format!("{ns}.{}", token.v));
+
+                        let reg = qualified
+                            .as_ref()
+                            .and_then(|name| self.registry.get(name))
+                            .or_else(|| self.registry.get(&token.v))
+                            .copied();
+
                         match reg {
                             Some(Registered::Variable(id)) => Location::Variable(id),
 
                             Some(Registered::Constant(id)) => Location::Constant(id),
 
                             Some(Registered::Block(_)) => {
-                                ice!("Cannot Use Block As Value")
+                                ice!("Namespace Used As Expression")
                             }
 
                             Some(Registered::Function(id)) => {
@@ -237,7 +295,9 @@ impl Lowerer {
                             }
 
                             None => {
-                                ice!("Undefined Variable")
+                                error!("Undefined identifier", self.source_id, expr.s, expr.e);
+
+                                Location::Error
                             }
                         }
                     }
@@ -336,21 +396,88 @@ impl Lowerer {
             }
 
             Property(lhs, rhs) => {
-                let object = self.lower_expression(*lhs);
+                let path = Self::flatten_typed_property(&lhs).and_then(|mut path| {
+                    let Atom(token) = &rhs.k else {
+                        return None;
+                    };
 
-                let crate::semantic::TypedExpressionKind::Atom(token) = rhs.k else {
-                    ice!("Expected Property Identifier")
-                };
+                    path.push(token.v.clone());
+                    Some(path)
+                });
 
-                let dest = self.register_temporary();
+                if let Some(mut path) = path {
+                    let Some(member) = path.pop() else {
+                        ice!("Path Vector Is Empty")
+                    };
 
-                self.emit(
-                    InstructionType::GetProperty(dest, object, token.v),
-                    expr.s,
-                    expr.e,
-                );
+                    let namespace = path.join(".");
+                    let full_name = if namespace.is_empty() {
+                        member.clone()
+                    } else {
+                        format!("{namespace}.{member}")
+                    };
 
-                dest
+                    let is_namespace =
+                        matches!(self.registry.get(&namespace), Some(Registered::Block(_)));
+
+                    if is_namespace {
+                        match self.registry.get(&full_name).copied() {
+                            Some(Registered::Variable(id)) => Location::Variable(id),
+
+                            Some(Registered::Constant(id)) => Location::Constant(id),
+
+                            Some(Registered::Function(id)) => {
+                                let dest = self.register_temporary();
+
+                                self.emit(InstructionType::LoadFunction(dest, id), expr.s, expr.e);
+
+                                dest
+                            }
+
+                            Some(Registered::Block(_)) => {
+                                error!(
+                                    "Namespace cannot be used as an expression",
+                                    self.source_id, expr.s, expr.e
+                                );
+
+                                Location::Error
+                            }
+
+                            None => {
+                                error!(
+                                    "Undefined namespace member",
+                                    self.source_id, expr.s, expr.e
+                                );
+
+                                Location::Error
+                            }
+                        }
+                    } else {
+                        // Ordinary runtime property access.
+                        let object = self.lower_expression(*lhs);
+
+                        let Atom(token) = rhs.k else {
+                            ice!("Expected Property Identifier")
+                        };
+
+                        let dest = self.register_temporary();
+
+                        self.emit(
+                            InstructionType::GetProperty(dest, object, token.v),
+                            expr.s,
+                            expr.e,
+                        );
+
+                        dest
+                    }
+                } else {
+                    error!(
+                        "Invalid Property Expression",
+                        self.source_id, expr.s, expr.e
+                    );
+
+                    Location::Error
+                }
             }
 
             Error => ice!("Uncaught Error Corrupted Typed AST"),
@@ -362,23 +489,40 @@ impl Lowerer {
 
         let inst_kind = match stmt.k {
             Block(name, body) => {
+                let previous = std::mem::take(&mut self.current);
+
+                let previous_namespace = self.current_namespace.clone();
+
+                if let Some(name) = &name {
+                    self.current_namespace = Some(match &previous_namespace {
+                        Some(parent) => format!("{parent}.{name}"),
+                        None => name.clone(),
+                    });
+                }
+
+                // Reserve the block's ID before compiling its contents.
                 let id = BlockId(self.result.len());
 
-                let previous = std::mem::take(&mut self.current);
+                self.result.push(InstructionBlock {
+                    instructions: Vec::new(),
+                });
 
                 for stmt in body {
                     self.lower_statement(stmt);
                 }
 
-                let instructions = std::mem::replace(&mut self.current, previous);
+                let instructions = std::mem::take(&mut self.current);
 
-                self.result.push(InstructionBlock { instructions });
+                self.result[id.0] = InstructionBlock { instructions };
+
+                self.current = previous;
+                self.current_namespace = previous_namespace;
 
                 if let Some(name) = name {
-                    // register name as redirect to block
                     self.register_block(name, id);
 
-                    None
+                    // Execute namespace initialisation.
+                    Some(InstructionType::JumpReturn(id))
                 } else {
                     Some(InstructionType::JumpReturn(id))
                 }
