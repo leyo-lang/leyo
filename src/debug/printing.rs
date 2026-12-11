@@ -1,6 +1,5 @@
-use std::{fmt::Write, time::Duration};
-
 use crate::warn;
+use std::{fmt::Write, time::Duration};
 
 pub struct DisplayDuration(pub Duration);
 impl std::fmt::Display for DisplayDuration {
@@ -498,6 +497,126 @@ pub fn typed_ast_pretty_print(program: &crate::semantic::TypedProgram) -> String
 
     for (i, stmt) in program.iter().enumerate() {
         typed_ast_pretty_statement(stmt, "", i == program.len() - 1, &mut output);
+    }
+
+    output
+}
+
+fn print_ir_consts(output: &mut String, consts: &[crate::ir::Value]) {
+    let _ = writeln!(output, "Constants: ");
+
+    for c in consts {
+        let _ = writeln!(output, "  {:#?}", c);
+    }
+
+    let _ = write!(output, "\n\n");
+}
+fn print_ir_instruction(output: &mut String, inst: &crate::ir::Instruction) {
+    use crate::ir::{InstructionType::*, Location};
+    use std::fmt::Write;
+
+    macro_rules! out {
+        ($($arg:tt)*) => {
+            let _ = write!(output, $($arg)*);
+        };
+    }
+
+    macro_rules! line {
+        ($($arg:tt)*) => {{
+            let _ = writeln!(output, $($arg)*);
+        }};
+    }
+
+    fn loc(loc: &Location) -> String {
+        match loc {
+            Location::Variable(id) => format!("v{}", id.0),
+            Location::Constant(id) => format!("c{}", id.0),
+            Location::Temporary(id) => format!("t{}", id.0),
+        }
+    }
+
+    match &inst.k {
+        Add(d, a, b) => line!("{} = add {}, {}", loc(d), loc(a), loc(b)),
+        Sub(d, a, b) => line!("{} = sub {}, {}", loc(d), loc(a), loc(b)),
+        Mul(d, a, b) => line!("{} = mul {}, {}", loc(d), loc(a), loc(b)),
+        Div(d, a, b) => line!("{} = div {}, {}", loc(d), loc(a), loc(b)),
+        Exp(d, a, b) => line!("{} = exp {}, {}", loc(d), loc(a), loc(b)),
+        Mod(d, a, b) => line!("{} = mod {}, {}", loc(d), loc(a), loc(b)),
+
+        Gt(d, a, b) => line!("{} = gt {}, {}", loc(d), loc(a), loc(b)),
+        Lt(d, a, b) => line!("{} = lt {}, {}", loc(d), loc(a), loc(b)),
+        Gte(d, a, b) => line!("{} = gte {}, {}", loc(d), loc(a), loc(b)),
+        Lte(d, a, b) => line!("{} = lte {}, {}", loc(d), loc(a), loc(b)),
+        Eq(d, a, b) => line!("{} = eq {}, {}", loc(d), loc(a), loc(b)),
+        Neq(d, a, b) => line!("{} = neq {}, {}", loc(d), loc(a), loc(b)),
+
+        Neg(d, a) => line!("{} = neg {}", loc(d), loc(a)),
+        Not(d, a) => line!("{} = not {}", loc(d), loc(a)),
+
+        Store(d, a) => line!("store {}, {}", loc(d), loc(a)),
+
+        Jump(b) => line!("jump b{}", b.0),
+        JumpIf(b, c) => line!("jump_if {}, b{}", loc(c), b.0),
+        JumpReturn(b) => line!("jump_return b{}", b.0),
+
+        Call(d, f, args) => {
+            out!("{} = call {}(", loc(d), loc(f));
+
+            for (i, arg) in args.iter().enumerate() {
+                if i != 0 {
+                    out!(", ");
+                }
+                out!("{}", loc(arg));
+            }
+
+            line!(")");
+        }
+
+        LoadFunction(d, f) => line!("{} = load_function f{}", loc(d), f.0),
+
+        Return(Some(v)) => line!("return {}", loc(v)),
+        Return(None) => line!("return"),
+
+        NewArray(d, elements) => {
+            out!("{} = new_array [", loc(d));
+
+            for (i, element) in elements.iter().enumerate() {
+                if i != 0 {
+                    out!(", ");
+                }
+                out!("{}", loc(element));
+            }
+
+            line!("]");
+        }
+
+        SetIndex(a, i, v) => {
+            line!("set_index {}, {}, {}", loc(a), loc(i), loc(v))
+        }
+
+        GetIndex(d, a, i) => {
+            line!("{} = get_index {}, {}", loc(d), loc(a), loc(i))
+        }
+
+        SetProperty(o, p, v) => {
+            line!("set_property {}.{} = {}", loc(o), p, loc(v))
+        }
+
+        GetProperty(d, o, p) => {
+            line!("{} = get_property {}.{}", loc(d), loc(o), p)
+        }
+    }
+}
+
+pub fn print_ir(ir: &crate::ir::InstructionSet) -> String {
+    let mut output = String::from("IR:\n\n");
+
+    print_ir_consts(&mut output, &ir.constants);
+
+    for inst_block in &ir.instructions {
+        for inst in &inst_block.instructions {
+            print_ir_instruction(&mut output, inst);
+        }
     }
 
     output

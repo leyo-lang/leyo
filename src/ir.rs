@@ -1,22 +1,23 @@
 use crate::ice;
 use std::collections::HashMap;
 
-#[derive(Clone, Copy)]
-struct FunctionId(usize);
+#[derive(Clone, Copy, Debug)]
+pub struct FunctionId(pub usize);
 
 #[derive(Clone, Copy)]
-struct BlockId(usize);
+pub struct BlockId(pub usize);
 
 #[derive(Clone, Copy)]
-struct VariableId(usize);
+pub struct VariableId(pub usize);
 
 #[derive(Clone, Copy)]
-struct TemporaryId(usize);
+pub struct TemporaryId(pub usize);
 
 #[derive(Clone, Copy)]
-struct ConstantId(usize);
+pub struct ConstantId(pub usize);
 
-enum Value {
+#[derive(Debug)]
+pub enum Value {
     String(String),
     Integer(i64),
     Float(f64),
@@ -25,7 +26,7 @@ enum Value {
 }
 
 #[derive(Clone, Copy)]
-enum Registered {
+pub enum Registered {
     Constant(ConstantId),
     Variable(VariableId),
     Block(BlockId),
@@ -33,7 +34,7 @@ enum Registered {
 }
 
 #[derive(Clone, Copy)]
-enum Location {
+pub enum Location {
     Variable(VariableId),
     Constant(ConstantId),
     Temporary(TemporaryId),
@@ -45,12 +46,12 @@ struct LoopContext {
     exit: BlockId,
 }
 
-struct Function {
+pub struct Function {
     entry: BlockId,
     params: usize,
 }
 
-enum InstructionType {
+pub enum InstructionType {
     Add(Location, Location, Location), // dest, lhs, rhs
     Sub(Location, Location, Location), // dest, lhs, rhs
     Mul(Location, Location, Location), // dest, lhs, rhs
@@ -85,20 +86,20 @@ enum InstructionType {
     GetProperty(Location, Location, String), // dest, item, property
 }
 
-struct Instruction {
+pub struct Instruction {
     pub k: InstructionType,
     pub s: usize,
     pub e: usize,
 }
 
-struct InstructionBlock {
-    instructions: Vec<Instruction>,
+pub struct InstructionBlock {
+    pub instructions: Vec<Instruction>,
 }
 
 pub struct InstructionSet {
-    instructions: Vec<InstructionBlock>,
-    constants: Vec<Value>,
-    functions: Vec<Function>,
+    pub instructions: Vec<InstructionBlock>,
+    pub constants: Vec<Value>,
+    pub functions: Vec<Function>,
 }
 
 struct Lowerer {
