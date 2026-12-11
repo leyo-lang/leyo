@@ -13,8 +13,10 @@ pub enum Stage {
     Lexing,
     Newlines,
     Parsing,
+    Modules,
     PreBuild,
     Concrete,
+    IR,
     None,
 }
 
@@ -79,16 +81,20 @@ pub fn parse() -> Options {
 
                 "parse" => stop_at = Stage::Parsing,
 
+                "modules" => stop_at = Stage::Modules,
+
                 "prebuild" => stop_at = Stage::PreBuild,
 
                 "none" => stop_at = Stage::None,
 
                 "concrete" => stop_at = Stage::Concrete,
 
+                "ir" => stop_at = Stage::IR,
+
                 s => {
                     fatal!(
                         format!("Unknown stop-at flag: '{s}'").as_str(),
-                        "Valid flags: none, lex, newlines, parse, prebuild"
+                        "Valid flags: none, lex, newlines, parse, prebuild, modules, ir, concrete"
                     );
                 }
             },

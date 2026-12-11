@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use leyo::{cli, concrete, debug, errors, lexer, newlines, parser, resolver, semantic};
+use leyo::{cli, concrete, debug, errors, ir, lexer, newlines, parser, resolver, semantic};
 use leyo::{fatal, instant_info};
 
 #[derive(Clone)]
@@ -53,6 +53,8 @@ fn pipeline(o: &cli::Options, filepath: &String) {
 
     let filedata = register_file(filepath);
 
+    // LEXING
+
     let split = Instant::now();
 
     let lexer_result = lexer::lex(filedata.contents, filedata.id);
@@ -80,6 +82,8 @@ fn pipeline(o: &cli::Options, filepath: &String) {
         }
         return;
     }
+
+    // NEWLINES
 
     let split = Instant::now();
 
@@ -109,6 +113,8 @@ fn pipeline(o: &cli::Options, filepath: &String) {
         return;
     }
 
+    // PARSING
+
     let split = Instant::now();
 
     let parser_result = parser::parse(newlines_result, filedata.id);
@@ -133,6 +139,8 @@ fn pipeline(o: &cli::Options, filepath: &String) {
         return;
     }
 
+    // MODULES
+
     let split = Instant::now();
 
     let module_result = resolver::resolve(parser_result, PathBuf::from(filepath), filedata.id);
@@ -150,12 +158,14 @@ fn pipeline(o: &cli::Options, filepath: &String) {
         fatal!("Errors Found After Modules")
     }
 
-    if o.stop_at == cli::Stage::PreBuild {
+    if o.stop_at == cli::Stage::Modules {
         if errors::has_any() {
             errors::print_all();
         }
         return;
     }
+
+    // SEMANTIC
 
     let split = Instant::now();
 
@@ -181,6 +191,8 @@ fn pipeline(o: &cli::Options, filepath: &String) {
         return;
     }
 
+    // CONCRETE
+
     let split = Instant::now();
 
     let concrete_result = concrete::concrete(semantic_result.1, semantic_result.0, filedata.id);
@@ -198,7 +210,30 @@ fn pipeline(o: &cli::Options, filepath: &String) {
         fatal!("Errors Found After Concrete")
     }
 
-    if o.stop_at == cli::Stage::PreBuild {
+    if o.stop_at == cli::Stage::Concrete {
+        if errors::has_any() {
+            errors::print_all();
+        }
+        return;
+    }
+
+    // IR
+
+    let split = Instant::now();
+
+    let ir_result = ir::lower(concrete_result, filedata.id);
+
+    if o.debug.ir {
+        debug::logging::write_to("ir_initial", &debug::printing::print_ir(&ir_result));
+    }
+
+    output_timings(o, filepath, "IR", start, split);
+
+    if errors::has_errors() {
+        fatal!("Errors Found After IR Lowering")
+    }
+
+    if o.stop_at == cli::Stage::IR {
         if errors::has_any() {
             errors::print_all();
         }

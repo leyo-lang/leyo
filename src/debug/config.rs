@@ -8,6 +8,7 @@ pub struct Config {
     pub modules: bool,
     pub semantic: bool,
     pub concrete: bool,
+    pub ir: bool,
     pub time: bool,
 }
 
@@ -20,10 +21,17 @@ impl Config {
         self.time = true;
         self.semantic = true;
         self.concrete = true;
+        self.ir = true;
     }
 
     pub fn any(&self) -> bool {
-        self.tokens || self.newlines || self.ast || self.modules || self.semantic || self.concrete
+        self.tokens
+            || self.newlines
+            || self.ast
+            || self.modules
+            || self.semantic
+            || self.concrete
+            || self.ir
     }
 
     pub fn enable_flag(&mut self, name: &str) {
@@ -36,10 +44,11 @@ impl Config {
             "time" | "timings" => self.time = true,
             "concrete" => self.concrete = true,
             "modules" => self.modules = true,
+            "ir" => self.ir = true,
             other => {
                 fatal!(
                     format!("Unknown debug flag: '{other}'").as_str(),
-                    "Valid flags: all, tokens, newlines, ast, time"
+                    "Valid flags: all, tokens, newlines, ast, semantic, concrete, modules, time"
                 );
             }
         }
