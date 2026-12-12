@@ -16,6 +16,8 @@ fn can_end_statement(token: &tt) -> bool {
             | tt::CloseSquareBracket
             | tt::CloseBrace
             | tt::Character
+            | tt::Increment
+            | tt::Decrement
     )
 }
 
@@ -76,11 +78,11 @@ pub fn newlines(tokens: LexerResult, source_id: usize) -> LexerResult {
 
                     if !ends_in_newline && last != tt::Unknown {
                         warn!(
-                            "Stream Should End In Newline",
+                            "Source file does not end with a newline",
                             source_id,
                             token.e - 1,
                             token.e,
-                            "Add a newline to the end of the input."
+                            "Add a line break after the final statement so editors and source concatenation handle the file consistently."
                         );
                     }
                 }

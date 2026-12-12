@@ -45,7 +45,9 @@ fn error_pool() -> &'static Mutex<Vec<Diagnostic>> {
 
 pub fn add(diagnostic: Diagnostic) {
     let Ok(mut ep) = error_pool().lock() else {
-        ice!("Errors Module Has Panicked")
+        ice!(
+            "Could not lock the diagnostic list because its mutex is poisoned; a previous panic occurred while diagnostics were being accessed."
+        )
     };
 
     ep.push(diagnostic);
@@ -53,7 +55,9 @@ pub fn add(diagnostic: Diagnostic) {
 
 pub fn get() -> Vec<Diagnostic> {
     let Ok(mut errors) = error_pool().lock() else {
-        ice!("Errors Module Has Panicked")
+        ice!(
+            "Could not lock the diagnostic list because its mutex is poisoned; a previous panic occurred while diagnostics were being accessed."
+        )
     };
 
     std::mem::take(&mut *errors)
@@ -65,7 +69,9 @@ fn source_pool() -> &'static Mutex<Vec<SourceFile>> {
 
 pub fn add_source(name: String, path: Option<String>, source: String) -> usize {
     let Ok(mut files) = source_pool().lock() else {
-        ice!("Source Pool Has Panicked")
+        ice!(
+            "Could not lock the source-file registry because its mutex is poisoned; a previous panic occurred while sources were being registered."
+        )
     };
 
     let id = files.len();
@@ -77,7 +83,9 @@ pub fn add_source(name: String, path: Option<String>, source: String) -> usize {
 
 pub fn get_source(id: usize) -> Option<SourceFile> {
     let Ok(files) = source_pool().lock() else {
-        ice!("Source Pool Has Panicked")
+        ice!(
+            "Could not lock the source-file registry because its mutex is poisoned; a previous panic occurred while sources were being accessed."
+        )
     };
 
     files.get(id).cloned()
@@ -292,7 +300,9 @@ pub fn has_errors() -> bool {
 
 pub fn has_any() -> bool {
     match error_pool().lock() {
-        Err(_) => ice!("Error Pool Not Initialised"),
+        Err(_) => ice!(
+            "Could not inspect whether diagnostics contain errors because the diagnostic-list mutex is poisoned."
+        ),
         Ok(x) if x.is_empty() => false,
         Ok(_) => true,
     }
@@ -463,6 +473,7 @@ pub fn print_all() {
 
         for diagnostic in &diagnostics {
             print_diagnostic(diagnostic, &mut output, false);
+            output.push(b'\n');
         }
 
         match std::fs::write(ERROR_REPORT_FILE, &output) {

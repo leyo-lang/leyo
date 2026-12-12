@@ -35,7 +35,8 @@ fn concrete_type(
         Type::Unverified(x) => {
             error!(
                 "Unverifiable Type",
-                source_id, s, e, "Ensure This Is Used Correctly"
+                source_id, s, e,
+                "This type variable was never resolved from a function call; provide a call that constrains the parameter type."
             );
             Type::Unverified(x)
         }

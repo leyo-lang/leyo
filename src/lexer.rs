@@ -153,7 +153,13 @@ impl Lexer {
             Some('b') => Some('\x08'),
             Some('f') => Some('\x0C'),
             Some(_) => {
-                error!("Invalid Escape", self.source_id, self.index - 1, self.index);
+                error!(
+                    "Invalid string or character escape sequence",
+                    self.source_id,
+                    self.index - 1,
+                    self.index,
+                    "After a backslash, use one of: backslash, quote, n, r, t, 0, b, or f."
+                );
 
                 Some('\0')
             }
@@ -364,7 +370,9 @@ impl Lexer {
         let s = self.index;
 
         let Some(current) = self.current() else {
-            ice!("Lexing Was Given An EOF")
+            ice!(
+                "Lexer entered normal-token mode after the input stream had ended; the lexing loop should stop at EOF before dispatching a token handler."
+            )
         };
 
         match current {
@@ -434,8 +442,12 @@ impl Lexer {
             }
 
             '.' => {
-                self.push(token!(self, TokenType::FullStop, '.'));
-                self.advance();
+                if self.peek().is_some_and(|x| x.is_ascii_digit()) {
+                    self.mode = LexerMode::Number;
+                } else {
+                    self.push(token!(self, TokenType::FullStop, '.'));
+                    self.advance();
+                }
             }
 
             '{' => {
@@ -604,7 +616,13 @@ impl Lexer {
                 {
                     self.mode = LexerMode::Number;
                 } else {
-                    error!("Invalid Character", self.source_id, self.index, self.index);
+                    error!(
+                        "Character is not valid in Leyo source",
+                        self.source_id,
+                        self.index,
+                        self.index,
+                        "Use an ASCII letter, digit, whitespace, quote, delimiter, or supported operator here."
+                    );
                     self.push(token!(self, TokenType::Unknown, c));
                     self.advance();
                 }

@@ -257,7 +257,7 @@ impl ModuleResolver {
                 self.modules[pair[0]].path.display(),
                 self.modules[pair[1]].path.display()
             ) else {
-                ice!("Circular Import Printing Failed");
+                ice!("Failed to append an import-edge line while formatting a circular-import diagnostic; writing to the in-memory string unexpectedly returned a formatting error.");
             };
         }
 
@@ -267,7 +267,7 @@ impl ModuleResolver {
             self.modules[involved[involved.len() - 1]].path.display(),
             self.modules[id].path.display()
         ) else {
-            ice!("Circular Import Printing Failed");
+            ice!("Failed to append the closing import edge while formatting a circular-import diagnostic; writing to the in-memory string unexpectedly returned a formatting error.");
         };
 
         fatal!(buf.as_str());

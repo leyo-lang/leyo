@@ -21,14 +21,14 @@ pub fn write_to(section: &str, message: &str) {
 
     match file {
         Err(e) => {
-            warn!(&format!("Could Not Create Log File: {e}"));
+            warn!(&format!("Could not create the debug log directory or file: {e}. Check write permissions and whether leyo_debug is a directory."));
         }
 
         Ok(mut f) => {
             let e = writeln!(f, "{message}");
 
             if let Err(err) = e {
-                warn!(&format!("Could Not Write To Log File: {err}"));
+                warn!(&format!("Could not write the debug log contents: {err}. Check available disk space and write permissions."));
             }
         }
     };

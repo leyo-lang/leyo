@@ -190,7 +190,8 @@ impl Parser {
 
         for token in self.tokens.iter().rev() {
             match token.t {
-                Equals => return true,
+                Equals | PlusEquals | MinusEquals | MultiplyEquals | DivideEquals
+                | ExponentEquals | ModulousEquals | Increment | Decrement => return true,
                 Semicolon | OpenBrace | CloseBrace | Eof => return false,
                 _ => {}
             }
@@ -218,14 +219,16 @@ impl Parser {
 
                     Some(token) => {
                         error!(
-                            "Expected Closing Brackets",
-                            self.source_id, token.s, token.e
+                            "Expected `)` to close this parenthesized expression",
+                            self.source_id, token.s, token.e,
+                            "Add the closing parenthesis before the next token, or remove the unmatched opening parenthesis."
                         );
                         Expression::err()
                     }
 
                     None => {
-                        error!("Unclosed Brackets", self.source_id, item.s, item.e);
+                        error!("Parenthesized expression is not closed", self.source_id, item.s, item.e,
+                            "Add a matching `)` before the end of the input.");
                         Expression::err()
                     }
                 }
@@ -238,6 +241,7 @@ impl Parser {
                 };
 
                 if ini.t == CloseSquareBracket {
+                    self.get();
                     return Expression::new(Ek::Array(array), item.s, ini.e);
                 }
 
@@ -255,8 +259,9 @@ impl Parser {
                         self.get();
                     } else {
                         error!(
-                            "Expected Comma or a Closing Square Bracket",
-                            self.source_id, next.s, next.e
+                            "Expected `,` or `]` after this array item",
+                            self.source_id, next.s, next.e,
+                            "Separate array elements with commas and close the array with `]`."
                         );
                         return Expression::err();
                     }
@@ -281,7 +286,8 @@ impl Parser {
                 self.last_token.e,
             ),
             _ => {
-                error!("Token Unimplemented", self.source_id, item.s, item.e);
+                error!("Token cannot start an expression", self.source_id, item.s, item.e,
+                    "Start an expression with a value, identifier, `(`, `[`, unary `-`, or `not`.");
                 Expression::err()
             }
         }
@@ -297,7 +303,8 @@ impl Parser {
                 Expression::new(Ek::Binary(Box::new(lhs), op, Box::new(rhs)), lhss, rhse)
             }
             None => {
-                error!("Unexpected Token", self.source_id, op.s, op.e);
+                error!("Token is not a supported infix operator", self.source_id, op.s, op.e,
+                    "Use an operator supported between two expressions, or check for a missing statement separator.");
                 Expression::err()
             }
         }
@@ -331,11 +338,13 @@ impl Parser {
                     let end = match self.get() {
                         Some(t) if t.t == CloseBracket => t.e,
                         Some(t) => {
-                            error!("Expected Closing Bracket", self.source_id, t.s, t.e);
+                            error!("Expected `)` to close this function call", self.source_id, t.s, t.e,
+                                "Close the argument list with `)` after the final argument.");
                             return Expression::err();
                         }
                         None => {
-                            error!("Unclosed Function Call", self.source_id, next.s, next.e);
+                            error!("Function call is missing its closing `)`", self.source_id, next.s, next.e,
+                                "Add `)` after the call arguments.");
                             return Expression::err();
                         }
                     };
@@ -348,7 +357,8 @@ impl Parser {
                     let index = self.parse_expression(BindingPower::default());
 
                     let Some(close) = self.get() else {
-                        error!("Unclosed Square Bracket", self.source_id, next.s, next.e);
+                        error!("Array index is missing its closing `]`", self.source_id, next.s, next.e,
+                            "Add `]` after the index expression.");
                         return Expression::err();
                     };
 
@@ -377,8 +387,9 @@ impl Parser {
 
                     if post.t != Identifier {
                         error!(
-                            "Unexpected Token After FullStop",
-                            self.source_id, post.s, post.e
+                            "Expected a member name after `.`",
+                            self.source_id, post.s, post.e,
+                            "Property access uses a dotted identifier, such as `object.member`."
                         );
                         return Expression::err();
                     }
@@ -432,8 +443,9 @@ impl Parser {
                 )
             {
                 error!(
-                    "Comparison Operators Cannot Be Chained",
-                    self.source_id, op.s, op.e
+                    "Comparison operators cannot be chained",
+                    self.source_id, op.s, op.e,
+                    "Combine two comparisons with `and` or `or`, for example `a < b and b < c`."
                 );
 
                 return Expression::err();
@@ -470,7 +482,7 @@ impl Parser {
 
         match if t.t != String { t.v.as_str() } else { "_" } {
             "new" => {
-                let Some(c) = self.peek() else {
+                let Some(mut c) = self.peek() else {
                     fatal!(
                         "Keyword Followed By EOF",
                         self.source_id,
@@ -482,12 +494,21 @@ impl Parser {
 
                 self.get();
 
+                let mut export = c.t == Identifier && c.v == "export";
+                if export {
+                    let Some(next) = self.peek() else {
+                        fatal!("Declaration Followed By EOF", self.source_id, c.s, c.e)
+                    };
+                    c = next;
+                    self.get();
+                }
+
                 let Some(t) = self.peek() else {
                     fatal!("Declaration Followed By EOF", self.source_id, t.s, t.e)
                 };
 
-                let export = t.t == Identifier && t.v == "export";
-                if export {
+                if t.t == Identifier && t.v == "export" {
+                    export = true;
                     self.get();
                 };
 
@@ -505,10 +526,11 @@ impl Parser {
 
                     if should_be_equals.t != Equals {
                         error!(
-                            "Constant Not Defined",
+                            "Constant declaration is missing `=` and an initializer",
                             self.source_id,
                             c.e + 1,
-                            should_be_equals.e
+                            should_be_equals.e,
+                            "Use `new const name = value`."
                         );
                         return Statement::err();
                     }
@@ -538,8 +560,9 @@ impl Parser {
 
                     if should_be_equals.t != Equals {
                         error!(
-                            "Variable Not Defined",
-                            self.source_id, cs, should_be_equals.e
+                            "Variable declaration is missing `=` and an initializer",
+                            self.source_id, cs, should_be_equals.e,
+                            "Use `new name = value`."
                         );
                         return Statement::err();
                     }
@@ -644,6 +667,7 @@ impl Parser {
                     && err.t == Identifier
                     && err.v == "else"
                 {
+                    self.get();
                     match self.peek() {
                         Some(x) if x.t == Colon => {
                             self.get();
@@ -758,7 +782,8 @@ impl Parser {
                         Some(c.v)
                     }
                     Some(c) => {
-                        error!("Expected Identifier or '{'", self.source_id, c.s, c.e);
+                    error!("Expected a namespace identifier or `{`", self.source_id, c.s, c.e,
+                        "Write `ns name { ... }` or `ns { ... }`.");
                         return Statement::err();
                     }
                 };
@@ -773,7 +798,8 @@ impl Parser {
                 };
 
                 if next.t != OpenBrace {
-                    error!("Expected '{'", self.source_id, next.s, next.e);
+                    error!("Expected `{` to begin the namespace body", self.source_id, next.s, next.e,
+                        "A namespace body must be enclosed in braces.");
                 }
                 self.get();
 
@@ -806,7 +832,8 @@ impl Parser {
                 };
 
                 if name.t != Identifier {
-                    error!("Expected Function Name", self.source_id, t.s, name.e);
+                    error!("Expected an identifier as the function name", self.source_id, t.s, name.e,
+                        "Declare functions as `fn name(parameters) { ... }`.");
                     return Statement::err();
                 }
 
@@ -815,7 +842,8 @@ impl Parser {
                 };
 
                 if next.t != OpenBracket {
-                    error!("Expected Open Bracket '('", self.source_id, next.s, next.e);
+                    error!("Expected `(` before function parameters", self.source_id, next.s, next.e,
+                        "Write the parameter list immediately after the function name.");
                     return Statement::err();
                 }
 
@@ -839,13 +867,15 @@ impl Parser {
                 match self.get() {
                     Some(t) if t.t == CloseBracket => {}
                     Some(t) => {
-                        error!("Expected Closing Bracket", self.source_id, t.s, t.e);
+                        error!("Expected `)` after function parameters", self.source_id, t.s, t.e,
+                            "Separate parameters with commas and close the list with `)`. ");
                         return Statement::err();
                     }
                     None => {
                         error!(
-                            "Unclosed Function Parameters",
-                            self.source_id, next.s, next.e
+                            "Function parameter list is not closed",
+                            self.source_id, next.s, next.e,
+                            "Add a matching `)` after the parameters."
                         );
                         return Statement::err();
                     }
@@ -857,7 +887,8 @@ impl Parser {
                         self.get();
                     }
                     Some(t) => {
-                        error!("No Function Body", self.source_id, t.s, t.e);
+                        error!("Expected a function body", self.source_id, t.s, t.e,
+                            "Start the body with `{` or separate a single statement body with `:`.");
                         return Statement::err();
                     }
                     None => {
@@ -906,6 +937,36 @@ impl Parser {
                             Statement::new(Sk::Assignment(target, value), ts, valuee)
                         }
 
+                        Some(op) if matches!(op.t, Increment | Decrement) => {
+                            let (binary_type, binary_value) = if op.t == Increment {
+                                (Plus, "+")
+                            } else {
+                                (Minus, "-")
+                            };
+                            let one = Expression::new(
+                                Ek::Atom(crate::lexer::Token {
+                                    t: Integer,
+                                    v: "1".to_string(),
+                                    s: op.s,
+                                    e: op.e,
+                                }),
+                                op.s,
+                                op.e,
+                            );
+                            let binary_op = crate::lexer::Token {
+                                t: binary_type,
+                                v: binary_value.to_string(),
+                                s: op.s,
+                                e: op.e,
+                            };
+                            let value = Expression::new(
+                                Ek::Binary(Box::new(target.clone()), binary_op, Box::new(one)),
+                                target.s,
+                                op.e,
+                            );
+                            Statement::new(Sk::Assignment(target, value), ts, op.e)
+                        }
+
                         Some(op)
                             if matches!(
                                 op.t,
@@ -923,7 +984,7 @@ impl Parser {
                                 MultiplyEquals => (Multiply, "*"),
                                 DivideEquals => (Divide, "/"),
                                 ModulousEquals => (Modulous, "%"),
-                                ExponentEquals => (Exponent, "^"),
+                                ExponentEquals => (Exponent, "**"),
                                 _ => unreachable!(),
                             };
 
@@ -948,16 +1009,18 @@ impl Parser {
 
                         Some(other) => {
                             error!(
-                                "Expected Assignment Operator",
-                                self.source_id, other.s, other.e
+                                "Expected an assignment operator after the target",
+                                self.source_id, other.s, other.e,
+                                "Use `=`, `+=`, `-=`, `*=`, `/=`, `%=`, or `**=`."
                             );
                             Statement::err()
                         }
 
                         None => {
                             error!(
-                                "Unexpected EOF in assignment",
-                                self.source_id, self.last_token.s, self.last_token.e
+                                "Assignment ended before an operator was found",
+                                self.source_id, self.last_token.s, self.last_token.e,
+                                "Add an assignment operator and a value, or remove the incomplete target."
                             );
                             Statement::err()
                         }
@@ -997,7 +1060,8 @@ impl Parser {
             if let Some(p) = p
                 && p.t != crate::lexer::TokenType::Semicolon
             {
-                error!("Expected Semicolon", self.source_id, p.s, p.e);
+                error!("Expected a statement separator before this token", self.source_id, p.s, p.e,
+                    "End the preceding statement with a newline or `;`, or check for a missing block delimiter.");
             }
 
             result.push(stmt);

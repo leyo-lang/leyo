@@ -37,7 +37,7 @@ pub fn print_lexer_result(result: &crate::lexer::LexerResult) -> String {
         );
 
         if e.is_err() {
-            warn!("Could Not Write To Log")
+            warn!("Could not write formatted debug output to the in-memory buffer; the output may be incomplete.")
         }
     }
     output
@@ -551,6 +551,9 @@ fn print_ir_instruction(output: &mut String, inst: &crate::ir::Instruction) {
         Lte(d, a, b) => line!("{} = lte {}, {}", loc(d), loc(a), loc(b)),
         Eq(d, a, b) => line!("{} = eq {}, {}", loc(d), loc(a), loc(b)),
         Neq(d, a, b) => line!("{} = neq {}, {}", loc(d), loc(a), loc(b)),
+        And(d, a, b) => line!("{} = and {}, {}", loc(d), loc(a), loc(b)),
+        Or(d, a, b) => line!("{} = or {}, {}", loc(d), loc(a), loc(b)),
+        Xor(d, a, b) => line!("{} = xor {}, {}", loc(d), loc(a), loc(b)),
 
         Neg(d, a) => line!("{} = neg {}", loc(d), loc(a)),
         Not(d, a) => line!("{} = not {}", loc(d), loc(a)),

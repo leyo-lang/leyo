@@ -174,7 +174,8 @@ impl Analyser {
         match &expr.k {
             ExpressionKind::Atom(t) => {
                 if t.t != crate::lexer::TokenType::Identifier {
-                    error!("Unknown Atom In Object", self.source_id, expr.s, expr.e);
+                    error!("Expected an identifier in this name path", self.source_id, expr.s, expr.e,
+                        "Declaration and namespace paths must consist only of identifier names joined with dots.");
                     return None;
                 }
 
@@ -188,7 +189,7 @@ impl Analyser {
 
             _ => {
                 error!(
-                    "This Expression Is Disallowed As A Name",
+                    "Expression cannot be used as a declaration or namespace name",
                     self.source_id, expr.s, expr.e
                 );
                 return None;
@@ -211,12 +212,14 @@ impl Analyser {
 
             for next in rest {
                 let ObjectKind::Namespace(children) = &obj.kind else {
-                    error!("Does Not Have Further Fields", self.source_id, obj.s, obj.e);
+                    error!("Cannot access a member on a non-namespace value", self.source_id, obj.s, obj.e,
+                        "Only namespace values can be followed by a dotted member name.");
                     return None;
                 };
 
                 let Some(child) = children.get(next) else {
-                    error!("Does Not Contain This Field", self.source_id, obj.s, obj.e);
+                    error!("Namespace does not expose this member", self.source_id, obj.s, obj.e,
+                        "Check the member spelling and mark the declaration with `export` if it should be accessible here.");
                     return None;
                 };
 
@@ -235,7 +238,8 @@ impl Analyser {
             scope.objects.insert(obj.name.clone(), obj);
             true
         } else {
-            error!("Not In Scope", self.source_id, obj.s, obj.e);
+            error!("Cannot register an item because no scope is active", self.source_id, obj.s, obj.e,
+                "Check that declaration analysis is running inside a block or program scope.");
             false
         }
     }
@@ -250,11 +254,11 @@ impl Analyser {
         e: usize,
     ) {
         let Some(last) = flat_name.pop() else {
-            ice!("Flatterned Expression Is Empty")
+            ice!("create_object received an empty flattened name path; callers must validate that a declaration has at least one identifier before registering it.")
         };
 
         let Some(last_scope) = self.scopes.last_mut() else {
-            ice!("Not In Scope")
+            ice!("create_object was called without an active semantic scope; object registration must happen between enter_scope and exit_scope.")
         };
 
         let mut add_to = &mut last_scope.objects;
@@ -281,7 +285,8 @@ impl Analyser {
                 ..
             }) = add_to.get_mut(&level)
             else {
-                error!("Expected Namespace", self.source_id, s, e);
+                error!("Expected a namespace while resolving this dotted name", self.source_id, s, e,
+                    "Every path segment before the final member must name a namespace.");
                 return;
             };
 
@@ -316,7 +321,8 @@ impl Analyser {
 
     fn exit_scope(&mut self, s: usize, e: usize, allow_exports: bool) {
         let Some(scp) = self.scopes.pop() else {
-            error!("No More Scopes To Exit", self.source_id, s, e);
+            error!("Cannot exit a semantic scope because the scope stack is empty", self.source_id, s, e,
+                "Check that every scope entry has exactly one matching exit.");
             return;
         };
 
@@ -325,6 +331,7 @@ impl Analyser {
         let is_global = scp.is_global;
 
         let mut exported_objects = HashMap::new();
+        let mut namespace_objects = HashMap::new();
 
         for (n, obj) in scp.objects {
             if export_all || obj.exported {
@@ -342,7 +349,8 @@ impl Analyser {
                 }
 
                 if name.is_some() {
-                    exported_objects.insert(n, obj);
+                    exported_objects.insert(n.clone(), obj.clone());
+                    namespace_objects.insert(n, obj);
                 } else {
                     warn!("Export In Unnamed Scope", self.source_id, obj.s, obj.e);
                 }
@@ -350,29 +358,37 @@ impl Analyser {
                 continue;
             }
 
+            namespace_objects.insert(n.clone(), obj.clone());
+
             let has_exports = matches!(
                 &obj.kind,
                 ObjectKind::Namespace(children) if !children.is_empty()
             );
 
             if obj.usages.get() == 0 && !has_exports {
-                warn!("Unused Object", self.source_id, obj.s, obj.e);
+                warn!("Declared item is never used", self.source_id, obj.s, obj.e,
+                    "Remove the declaration if it is unnecessary, or use it in this scope.");
             }
         }
 
-        if !exported_objects.is_empty()
-            && let Some(name) = name
-        {
+        if let Some(name) = name {
             let Some(parent) = self.scopes.last_mut() else {
-                error!("Export In Global");
+                if !exported_objects.is_empty() {
+                    error!("Cannot attach exported declarations because the global scope has no parent scope",
+                        "Exported items must be declared inside a named namespace.");
+                }
                 return;
             };
+
+            // Keep private members available to code in this module, but expose
+            // only explicitly exported members through a normal namespace.
+            let members = if export_all { namespace_objects } else { exported_objects };
 
             parent.objects.insert(
                 name.clone(),
                 Object {
                     name,
-                    kind: ObjectKind::Namespace(exported_objects),
+                    kind: ObjectKind::Namespace(members),
                     typed: None,
                     mutable: false,
 
@@ -471,6 +487,15 @@ impl Analyser {
 
                 _ => (false, Type::Unknown),
             }
+        } else if let Type::Unverified(id) = t {
+            match op.t {
+                Plus | Minus | Multiply | Divide | Modulous | Exponent => {
+                    (true, Type::Unverified(*id))
+                }
+                EqualTo | NotEqualTo | GreaterThan | GreaterThanEqual | LessThan
+                | LessThanEqual | And | Or | Xor => (true, Type::Bool),
+                _ => (false, Type::Unknown),
+            }
         } else {
             (false, Type::Unknown)
         }
@@ -526,7 +551,8 @@ impl Analyser {
                 let tt = match self.get_expression_type(expr) {
                     Some(t) => t,
                     None if !is_name => {
-                        error!("Unknown Identifier Object", self.source_id, expr.s, expr.e);
+                        error!("Identifier is not declared or is not visible in this scope", self.source_id, expr.s, expr.e,
+                            "Check the spelling, declaration order, and whether the name is exported from its namespace.");
                         return TypedExpression::err();
                     }
                     None => Type::Name, // is name
@@ -540,11 +566,12 @@ impl Analyser {
                 let trhs = self.analyse_expression(rhs, false);
 
                 if self.verify(&tlhs.t, &trhs.t).is_err() {
-                    error!("Mismatched Types", self.source_id, tlhs.s, trhs.e);
+                    error!("Binary operator operands have incompatible types", self.source_id, tlhs.s, trhs.e,
+                        format!("Left operand is {:?}; right operand is {:?}.", tlhs.t, trhs.t).as_str());
                     return TypedExpression::err();
                 }
 
-                let t = tlhs.t.clone();
+                let t = self.resolve_type(&tlhs.t);
 
                 let (works, t) = self.is_op_safe(op, &t);
                 if !works {
@@ -589,7 +616,8 @@ impl Analyser {
                         let new = self.analyse_expression(value, false);
 
                         if self.verify(&new.t, &t).is_err() {
-                            error!("Incompatable Array Types", self.source_id, value.s, value.e);
+                            error!("Array element type does not match the other elements", self.source_id, value.s, value.e,
+                                format!("This element is {:?}; the array element type is {:?}.", new.t, t).as_str());
                             return TypedExpression::err();
                         }
 
@@ -613,7 +641,8 @@ impl Analyser {
                 let ne = name.e;
 
                 let Some(_) = self.get_object(name) else {
-                    error!("Unknown Function", self.source_id, ns, ne);
+                    error!("No function with this name is visible here", self.source_id, ns, ne,
+                        "Check the function name and any namespace exports, and confirm the declaration is in scope.");
                     return TypedExpression::err();
                 };
 
@@ -656,11 +685,12 @@ impl Analyser {
                             }
                         }
 
-                        *rett.clone()
+                        self.resolve_type(rett)
                     }
 
                     _ => {
-                        error!("Callee Is Not A Function", self.source_id, ns, ne);
+                    error!("Value being called is not a function", self.source_id, ns, ne,
+                        "Call a function declaration or a value whose inferred type is a function.");
                         return TypedExpression::err();
                     }
                 };
@@ -676,7 +706,8 @@ impl Analyser {
                     Type::Array(item_t) => (**item_t).clone(),
 
                     _ => {
-                        error!("Is Not An Array", self.source_id, tlhs.s, tlhs.e);
+                        error!("Cannot index a value that is not an array", self.source_id, tlhs.s, tlhs.e,
+                            format!("The indexed expression has type {:?}.", tlhs.t).as_str());
                         return TypedExpression::err();
                     }
                 };
@@ -699,7 +730,8 @@ impl Analyser {
                 let t = match self.get_expression_type(expr) {
                     Some(t) => t,
                     None => {
-                        error!("Unknown Property Object", self.source_id, expr.s, expr.e);
+                        error!("Property path does not resolve to a visible namespace member", self.source_id, expr.s, expr.e,
+                            "Check each namespace segment and export the member if it must be accessed from outside its namespace.");
                         return TypedExpression::err();
                     }
                 };
@@ -764,10 +796,11 @@ impl Analyser {
                 let obj_s = obj.s;
                 let obj_e = obj.e;
 
-                match expected_type {
-                    Some(expected) if self.verify(&tvalue.t, &expected).is_ok() => {}
+                match &expected_type {
+                    Some(expected) if self.verify(&tvalue.t, expected).is_ok() => {}
                     _ => {
-                        error!("Mismatched Types", self.source_id, obj_s, obj_e);
+                        error!("Assigned value does not match the declared item type", self.source_id, obj_s, obj_e,
+                            format!("The assigned expression has type {:?}; the item was declared as {:?}.", tvalue.t, expected_type).as_str());
                     }
                 }
 
@@ -892,7 +925,7 @@ impl Analyser {
                     return TypedStatement::err();
                 };
                 let Some(last) = flat_name.pop() else {
-                    ice!("flatten_expr returned an empty path");
+                    ice!("flatten_expr returned an empty name path for a declaration; a valid declaration must contain at least one identifier.");
                 };
 
                 if self.is_name_keyword(last.as_str()) {
@@ -900,7 +933,7 @@ impl Analyser {
                 }
 
                 let Some(current_scope) = self.scopes.last_mut() else {
-                    ice!("Out Of Scope");
+                    ice!("Analyser reached a declaration with no active scope; analyse_statement must only run inside analyse_scope.");
                 };
                 let mut add_to = &mut current_scope.objects;
 
@@ -998,9 +1031,9 @@ impl Analyser {
                 let tcond = self.analyse_expression(&cond, false);
                 let tstmt = self.analyse_statement(*stmt);
 
-                if tcond.t != Type::Bool {
+                if tcond.t != Type::Integer {
                     error!(
-                        "Condition Must Evaluate To Boolean",
+                        "Repeat Count Must Evaluate To Integer",
                         self.source_id, tcond.s, tcond.e
                     )
                 }
