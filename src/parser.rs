@@ -220,15 +220,22 @@ impl Parser {
                     Some(token) => {
                         error!(
                             "Expected `)` to close this parenthesized expression",
-                            self.source_id, token.s, token.e,
+                            self.source_id,
+                            token.s,
+                            token.e,
                             "Add the closing parenthesis before the next token, or remove the unmatched opening parenthesis."
                         );
                         Expression::err()
                     }
 
                     None => {
-                        error!("Parenthesized expression is not closed", self.source_id, item.s, item.e,
-                            "Add a matching `)` before the end of the input.");
+                        error!(
+                            "Parenthesized expression is not closed",
+                            self.source_id,
+                            item.s,
+                            item.e,
+                            "Add a matching `)` before the end of the input."
+                        );
                         Expression::err()
                     }
                 }
@@ -260,7 +267,9 @@ impl Parser {
                     } else {
                         error!(
                             "Expected `,` or `]` after this array item",
-                            self.source_id, next.s, next.e,
+                            self.source_id,
+                            next.s,
+                            next.e,
                             "Separate array elements with commas and close the array with `]`."
                         );
                         return Expression::err();
@@ -286,8 +295,13 @@ impl Parser {
                 self.last_token.e,
             ),
             _ => {
-                error!("Token cannot start an expression", self.source_id, item.s, item.e,
-                    "Start an expression with a value, identifier, `(`, `[`, unary `-`, or `not`.");
+                error!(
+                    "Token cannot start an expression",
+                    self.source_id,
+                    item.s,
+                    item.e,
+                    "Start an expression with a value, identifier, `(`, `[`, unary `-`, or `not`."
+                );
                 Expression::err()
             }
         }
@@ -303,8 +317,13 @@ impl Parser {
                 Expression::new(Ek::Binary(Box::new(lhs), op, Box::new(rhs)), lhss, rhse)
             }
             None => {
-                error!("Token is not a supported infix operator", self.source_id, op.s, op.e,
-                    "Use an operator supported between two expressions, or check for a missing statement separator.");
+                error!(
+                    "Token is not a supported infix operator",
+                    self.source_id,
+                    op.s,
+                    op.e,
+                    "Use an operator supported between two expressions, or check for a missing statement separator."
+                );
                 Expression::err()
             }
         }
@@ -338,13 +357,20 @@ impl Parser {
                     let end = match self.get() {
                         Some(t) if t.t == CloseBracket => t.e,
                         Some(t) => {
-                            error!("Expected `)` to close this function call", self.source_id, t.s, t.e,
-                                "Close the argument list with `)` after the final argument.");
+                            error!(
+                                "Expected `)` to close this function call",
+                                self.source_id,
+                                t.s,
+                                t.e,
+                                "Close the argument list with `)` after the final argument."
+                            );
                             return Expression::err();
                         }
                         None => {
-                            error!("Function call is missing its closing `)`", self.source_id, next.s, next.e,
-                                "Add `)` after the call arguments.");
+                            error!(
+                                "Function call is missing its closing `)`",
+                                self.source_id, next.s, next.e, "Add `)` after the call arguments."
+                            );
                             return Expression::err();
                         }
                     };
@@ -357,8 +383,10 @@ impl Parser {
                     let index = self.parse_expression(BindingPower::default());
 
                     let Some(close) = self.get() else {
-                        error!("Array index is missing its closing `]`", self.source_id, next.s, next.e,
-                            "Add `]` after the index expression.");
+                        error!(
+                            "Array index is missing its closing `]`",
+                            self.source_id, next.s, next.e, "Add `]` after the index expression."
+                        );
                         return Expression::err();
                     };
 
@@ -388,7 +416,9 @@ impl Parser {
                     if post.t != Identifier {
                         error!(
                             "Expected a member name after `.`",
-                            self.source_id, post.s, post.e,
+                            self.source_id,
+                            post.s,
+                            post.e,
                             "Property access uses a dotted identifier, such as `object.member`."
                         );
                         return Expression::err();
@@ -444,7 +474,9 @@ impl Parser {
             {
                 error!(
                     "Comparison operators cannot be chained",
-                    self.source_id, op.s, op.e,
+                    self.source_id,
+                    op.s,
+                    op.e,
                     "Combine two comparisons with `and` or `or`, for example `a < b and b < c`."
                 );
 
@@ -561,8 +593,7 @@ impl Parser {
                     if should_be_equals.t != Equals {
                         error!(
                             "Variable declaration is missing `=` and an initializer",
-                            self.source_id, cs, should_be_equals.e,
-                            "Use `new name = value`."
+                            self.source_id, cs, should_be_equals.e, "Use `new name = value`."
                         );
                         return Statement::err();
                     }
@@ -782,8 +813,10 @@ impl Parser {
                         Some(c.v)
                     }
                     Some(c) => {
-                    error!("Expected a namespace identifier or `{`", self.source_id, c.s, c.e,
-                        "Write `ns name { ... }` or `ns { ... }`.");
+                        error!(
+                            "Expected a namespace identifier or `{`",
+                            self.source_id, c.s, c.e, "Write `ns name { ... }` or `ns { ... }`."
+                        );
                         return Statement::err();
                     }
                 };
@@ -798,8 +831,13 @@ impl Parser {
                 };
 
                 if next.t != OpenBrace {
-                    error!("Expected `{` to begin the namespace body", self.source_id, next.s, next.e,
-                        "A namespace body must be enclosed in braces.");
+                    error!(
+                        "Expected `{` to begin the namespace body",
+                        self.source_id,
+                        next.s,
+                        next.e,
+                        "A namespace body must be enclosed in braces."
+                    );
                 }
                 self.get();
 
@@ -832,8 +870,13 @@ impl Parser {
                 };
 
                 if name.t != Identifier {
-                    error!("Expected an identifier as the function name", self.source_id, t.s, name.e,
-                        "Declare functions as `fn name(parameters) { ... }`.");
+                    error!(
+                        "Expected an identifier as the function name",
+                        self.source_id,
+                        t.s,
+                        name.e,
+                        "Declare functions as `fn name(parameters) { ... }`."
+                    );
                     return Statement::err();
                 }
 
@@ -842,8 +885,13 @@ impl Parser {
                 };
 
                 if next.t != OpenBracket {
-                    error!("Expected `(` before function parameters", self.source_id, next.s, next.e,
-                        "Write the parameter list immediately after the function name.");
+                    error!(
+                        "Expected `(` before function parameters",
+                        self.source_id,
+                        next.s,
+                        next.e,
+                        "Write the parameter list immediately after the function name."
+                    );
                     return Statement::err();
                 }
 
@@ -867,14 +915,21 @@ impl Parser {
                 match self.get() {
                     Some(t) if t.t == CloseBracket => {}
                     Some(t) => {
-                        error!("Expected `)` after function parameters", self.source_id, t.s, t.e,
-                            "Separate parameters with commas and close the list with `)`. ");
+                        error!(
+                            "Expected `)` after function parameters",
+                            self.source_id,
+                            t.s,
+                            t.e,
+                            "Separate parameters with commas and close the list with `)`. "
+                        );
                         return Statement::err();
                     }
                     None => {
                         error!(
                             "Function parameter list is not closed",
-                            self.source_id, next.s, next.e,
+                            self.source_id,
+                            next.s,
+                            next.e,
                             "Add a matching `)` after the parameters."
                         );
                         return Statement::err();
@@ -887,8 +942,13 @@ impl Parser {
                         self.get();
                     }
                     Some(t) => {
-                        error!("Expected a function body", self.source_id, t.s, t.e,
-                            "Start the body with `{` or separate a single statement body with `:`.");
+                        error!(
+                            "Expected a function body",
+                            self.source_id,
+                            t.s,
+                            t.e,
+                            "Start the body with `{` or separate a single statement body with `:`."
+                        );
                         return Statement::err();
                     }
                     None => {
@@ -1010,7 +1070,9 @@ impl Parser {
                         Some(other) => {
                             error!(
                                 "Expected an assignment operator after the target",
-                                self.source_id, other.s, other.e,
+                                self.source_id,
+                                other.s,
+                                other.e,
                                 "Use `=`, `+=`, `-=`, `*=`, `/=`, `%=`, or `**=`."
                             );
                             Statement::err()
@@ -1019,7 +1081,9 @@ impl Parser {
                         None => {
                             error!(
                                 "Assignment ended before an operator was found",
-                                self.source_id, self.last_token.s, self.last_token.e,
+                                self.source_id,
+                                self.last_token.s,
+                                self.last_token.e,
                                 "Add an assignment operator and a value, or remove the incomplete target."
                             );
                             Statement::err()
@@ -1060,8 +1124,13 @@ impl Parser {
             if let Some(p) = p
                 && p.t != crate::lexer::TokenType::Semicolon
             {
-                error!("Expected a statement separator before this token", self.source_id, p.s, p.e,
-                    "End the preceding statement with a newline or `;`, or check for a missing block delimiter.");
+                error!(
+                    "Expected a statement separator before this token",
+                    self.source_id,
+                    p.s,
+                    p.e,
+                    "End the preceding statement with a newline or `;`, or check for a missing block delimiter."
+                );
             }
 
             result.push(stmt);

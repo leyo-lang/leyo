@@ -37,7 +37,9 @@ pub fn print_lexer_result(result: &crate::lexer::LexerResult) -> String {
         );
 
         if e.is_err() {
-            warn!("Could not write formatted debug output to the in-memory buffer; the output may be incomplete.")
+            warn!(
+                "Could not write formatted debug output to the in-memory buffer; the output may be incomplete."
+            )
         }
     }
     output

@@ -246,7 +246,9 @@ impl Lowerer {
                 match token.t {
                     Integer => {
                         let Ok(as_int) = token.v.parse() else {
-                            ice!("Integer token could not be parsed during IR lowering; the lexer or semantic analyser passed a malformed integer literal.")
+                            ice!(
+                                "Integer token could not be parsed during IR lowering; the lexer or semantic analyser passed a malformed integer literal."
+                            )
                         };
 
                         Location::Constant(self.register_const(Value::Integer(as_int)))
@@ -256,7 +258,9 @@ impl Lowerer {
 
                     Character => {
                         let Some(as_char) = token.v.chars().next() else {
-                            ice!("Character token contained no scalar value during IR lowering; character lexing must produce exactly one character.")
+                            ice!(
+                                "Character token contained no scalar value during IR lowering; character lexing must produce exactly one character."
+                            )
                         };
 
                         Location::Constant(self.register_const(Value::Character(as_char)))
@@ -264,7 +268,9 @@ impl Lowerer {
 
                     Float => {
                         let Ok(as_float) = token.v.parse() else {
-                            ice!("Float token could not be parsed during IR lowering; the lexer or semantic analyser passed a malformed float literal.")
+                            ice!(
+                                "Float token could not be parsed during IR lowering; the lexer or semantic analyser passed a malformed float literal."
+                            )
                         };
 
                         Location::Constant(self.register_const(Value::Float(as_float)))
@@ -301,7 +307,9 @@ impl Lowerer {
                             Some(Registered::Constant(id)) => Location::Constant(id),
 
                             Some(Registered::Block(_)) => {
-                                ice!("A namespace block reached value lowering; namespaces are containers and must be resolved through one of their members.")
+                                ice!(
+                                    "A namespace block reached value lowering; namespaces are containers and must be resolved through one of their members."
+                                )
                             }
 
                             Some(Registered::Function(id)) => {
@@ -313,8 +321,13 @@ impl Lowerer {
                             }
 
                             None => {
-                                error!("Identifier has no registered IR value", self.source_id, expr.s, expr.e,
-                                    "Check that the name is declared in this scope and is visible at this point.");
+                                error!(
+                                    "Identifier has no registered IR value",
+                                    self.source_id,
+                                    expr.s,
+                                    expr.e,
+                                    "Check that the name is declared in this scope and is visible at this point."
+                                );
 
                                 Location::Error
                             }
@@ -322,7 +335,9 @@ impl Lowerer {
                     }
 
                     _ => {
-                        ice!("Typed AST atom has a token kind that cannot represent a value; only identifiers and literal tokens should reach atom lowering.")
+                        ice!(
+                            "Typed AST atom has a token kind that cannot represent a value; only identifiers and literal tokens should reach atom lowering."
+                        )
                     }
                 }
             }
@@ -355,7 +370,9 @@ impl Lowerer {
                     And => self.emit(InstructionType::And(dest, llhs, lrhs), expr.s, expr.e),
                     Or => self.emit(InstructionType::Or(dest, llhs, lrhs), expr.s, expr.e),
                     Xor => self.emit(InstructionType::Xor(dest, llhs, lrhs), expr.s, expr.e),
-                    _ => ice!("Semantic analysis allowed a binary operator that has no IR instruction mapping; add its lowering before accepting it.")
+                    _ => ice!(
+                        "Semantic analysis allowed a binary operator that has no IR instruction mapping; add its lowering before accepting it."
+                    ),
                 };
 
                 dest
@@ -371,7 +388,9 @@ impl Lowerer {
                 match op.t {
                     Minus => self.emit(InstructionType::Neg(dest, lrhs), expr.s, expr.e),
                     Not => self.emit(InstructionType::Not(dest, lrhs), expr.s, expr.e),
-                    _ => ice!("Semantic analysis allowed a unary operator that has no IR instruction mapping; add its lowering before accepting it.")
+                    _ => ice!(
+                        "Semantic analysis allowed a unary operator that has no IR instruction mapping; add its lowering before accepting it."
+                    ),
                 };
 
                 dest
@@ -429,7 +448,9 @@ impl Lowerer {
 
                 if let Some(mut path) = path {
                     let Some(member) = path.pop() else {
-                        ice!("Typed property path flattened to no segments; property lowering requires at least one member name.")
+                        ice!(
+                            "Typed property path flattened to no segments; property lowering requires at least one member name."
+                        )
                     };
 
                     let namespace = path.join(".");
@@ -479,7 +500,9 @@ impl Lowerer {
                         let object = self.lower_expression(*lhs);
 
                         let Atom(token) = rhs.k else {
-                            ice!("Typed property expression has a non-identifier right-hand side; semantic analysis must preserve a single member identifier.")
+                            ice!(
+                                "Typed property expression has a non-identifier right-hand side; semantic analysis must preserve a single member identifier."
+                            )
                         };
 
                         let dest = self.register_temporary();
@@ -502,7 +525,9 @@ impl Lowerer {
                 }
             }
 
-            Error => ice!("Error expression reached IR lowering; earlier compiler stages must stop after reporting typed-AST errors."),
+            Error => ice!(
+                "Error expression reached IR lowering; earlier compiler stages must stop after reporting typed-AST errors."
+            ),
         }
     }
 
@@ -552,7 +577,9 @@ impl Lowerer {
 
             VariableDeclaration(name, expr) | ConstantDeclaration(name, expr) => {
                 let crate::semantic::TypedExpressionKind::Atom(atom) = name.k else {
-                    ice!("Variable declaration target is not a single identifier atom; declaration lowering requires the semantic name shape to be preserved.")
+                    ice!(
+                        "Variable declaration target is not a single identifier atom; declaration lowering requires the semantic name shape to be preserved."
+                    )
                 };
 
                 let var_id = self.register_variable(atom.v);
@@ -583,14 +610,18 @@ impl Lowerer {
                         let object = self.lower_expression(*object);
 
                         let crate::semantic::TypedExpressionKind::Atom(token) = property.k else {
-                            ice!("Assignment property target is not an identifier atom; semantic analysis must validate and preserve its member name.")
+                            ice!(
+                                "Assignment property target is not an identifier atom; semantic analysis must validate and preserve its member name."
+                            )
                         };
 
                         Some(InstructionType::SetProperty(object, token.v, value))
                     }
 
                     _ => {
-                        ice!("Non-targetable expression reached assignment lowering; semantic analysis must reject unsupported assignment targets first.")
+                        ice!(
+                            "Non-targetable expression reached assignment lowering; semantic analysis must reject unsupported assignment targets first."
+                        )
                     }
                 }
             }
@@ -684,7 +715,9 @@ impl Lowerer {
                 // Expose counter to body if requested.
                 if let Some(name) = opt_as {
                     let crate::semantic::TypedExpressionKind::Atom(token) = name.k else {
-                        ice!("Repeat index binding is not an identifier atom; parser and semantic analysis must keep the `as` binding as one name.")
+                        ice!(
+                            "Repeat index binding is not an identifier atom; parser and semantic analysis must keep the `as` binding as one name."
+                        )
                     };
 
                     self.registry.insert(token.v, Registered::Variable(counter));
@@ -776,7 +809,9 @@ impl Lowerer {
 
                 for param in params {
                     let crate::semantic::TypedExpressionKind::Atom(token) = param.k else {
-                        ice!("Function parameter is not an identifier atom; semantic analysis must validate parameter names before IR lowering.")
+                        ice!(
+                            "Function parameter is not an identifier atom; semantic analysis must validate parameter names before IR lowering."
+                        )
                     };
 
                     self.register_variable(token.v);
@@ -845,7 +880,9 @@ impl Lowerer {
             }
 
             Error => {
-                ice!("Error statement reached IR lowering; earlier compiler stages must stop after reporting typed-AST errors.")
+                ice!(
+                    "Error statement reached IR lowering; earlier compiler stages must stop after reporting typed-AST errors."
+                )
             }
         };
 

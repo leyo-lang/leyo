@@ -106,6 +106,8 @@ Use parentheses to make grouping explicit. Exponentiation is parsed right-associ
 
 The lexer recognizes `!`, but the expression parser does not use it for boolean negation; write `not value`. Boolean operators are words, not `&&` / `||` symbols. There is no standalone bitwise operator syntax.
 
+Exponentiation and Division create floats from integers to ensure safety so please take account of this.
+
 ## Arrays, calls, indexing, and properties
 
 ```leyo
