@@ -27,6 +27,7 @@ pub struct Options {
     pub files: Vec<String>,
     pub args_to_script: Vec<String>,
     pub pedantic: bool,
+    pub unsafe_flag: bool,
 }
 
 pub fn parse() -> Options {
@@ -36,6 +37,7 @@ pub fn parse() -> Options {
     let mut files = Vec::new();
     let mut args_to_script = Vec::new();
     let mut pedantic = false;
+    let mut unsafe_flag = false;
 
     let mut args = std::env::args().skip(1).peekable();
 
@@ -66,13 +68,11 @@ pub fn parse() -> Options {
                 break;
             }
 
-            "--pedantic" => {
-                pedantic = true;
-            }
+            "--pedantic" => pedantic = true,
 
-            "--debug" => {
-                debug.all();
-            }
+            "--unsafe" => unsafe_flag = true,
+
+            "--debug" => debug.all(),
 
             s if let Some(a) = s.strip_prefix("--stop=") => match a {
                 "lex" => stop_at = Stage::Lexing,
@@ -116,5 +116,6 @@ pub fn parse() -> Options {
         files,
         args_to_script,
         pedantic,
+        unsafe_flag,
     }
 }

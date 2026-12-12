@@ -38,6 +38,7 @@ static ERRORS: OnceLock<Mutex<Vec<Diagnostic>>> = OnceLock::new();
 static SOURCES: OnceLock<Mutex<Vec<SourceFile>>> = OnceLock::new();
 
 static PEDANTIC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static UNSAFE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn error_pool() -> &'static Mutex<Vec<Diagnostic>> {
     ERRORS.get_or_init(|| Mutex::new(Vec::new()))
@@ -291,6 +292,10 @@ macro_rules! ice {
 }
 
 pub fn has_errors() -> bool {
+    if UNSAFE.load(std::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+
     let Ok(errors) = error_pool().lock() else {
         return false;
     };
@@ -299,6 +304,10 @@ pub fn has_errors() -> bool {
 }
 
 pub fn has_any() -> bool {
+    if UNSAFE.load(std::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+
     match error_pool().lock() {
         Err(_) => ice!(
             "Could not inspect whether diagnostics contain errors because the diagnostic-list mutex is poisoned."
@@ -525,5 +534,9 @@ pub fn init(options: &crate::cli::Options) {
 
     if options.pedantic {
         PEDANTIC.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    if options.unsafe_flag {
+        UNSAFE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
