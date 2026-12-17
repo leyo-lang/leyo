@@ -48,7 +48,6 @@ struct Module {
     state: ModuleState,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum ModuleState {
     Unresolved,
     Resolving,

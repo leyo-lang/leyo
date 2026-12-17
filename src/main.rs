@@ -4,7 +4,6 @@ use std::time::Instant;
 use leyo::{cli, concrete, debug, errors, ir, lexer, newlines, parser, resolver, semantic};
 use leyo::{fatal, instant_info};
 
-#[derive(Clone)]
 struct FileData {
     contents: String,
     id: usize,

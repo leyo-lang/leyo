@@ -4,7 +4,7 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub enum Severity {
     Error,
     Warning,
@@ -12,7 +12,6 @@ pub enum Severity {
     Fatal,
 }
 
-#[derive(Debug, Clone)]
 pub struct Diagnostic {
     pub severity: Severity,
     pub message: String,
@@ -24,7 +23,7 @@ pub struct Diagnostic {
     pub help: Option<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SourceFile {
     pub name: String,
     pub path: Option<String>,

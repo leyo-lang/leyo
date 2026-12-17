@@ -1,7 +1,7 @@
 use crate::{error, fatal, ice, parser::Program, warn};
 use std::collections::HashMap;
 
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum Type {
     Integer,
     Float,
@@ -16,14 +16,14 @@ pub enum Type {
     Unverified(usize),
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub enum ObjectKind {
     Function(Type),
     Namespace(HashMap<String, Object>),
     Item(Type),
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Object {
     pub name: String,
     pub kind: ObjectKind,
@@ -35,7 +35,6 @@ pub struct Object {
     pub e: usize,
 }
 
-#[derive(PartialEq)]
 pub enum TypedExpressionKind {
     Error,
     Atom(crate::lexer::Token),
@@ -52,7 +51,6 @@ pub enum TypedExpressionKind {
     Debug(Box<TypedExpression>),
 }
 
-#[derive(PartialEq)]
 pub struct TypedExpression {
     pub t: Type,
     pub k: TypedExpressionKind,

@@ -2,7 +2,7 @@ use crate::{error, fatal};
 use ExpressionKind as Ek;
 use StatementKind as Sk;
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(PartialEq, Clone)]
 pub enum ExpressionKind {
     Error,
     Atom(crate::lexer::Token),
@@ -15,7 +15,7 @@ pub enum ExpressionKind {
     Debug(Box<Expression>),
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(PartialEq, Clone)]
 pub struct Expression {
     pub k: ExpressionKind,
     pub s: usize,
@@ -36,7 +36,7 @@ impl Expression {
     }
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(PartialEq, Clone)]
 pub enum StatementKind {
     None,
     End,
@@ -57,7 +57,7 @@ pub enum StatementKind {
     IncDec(Expression, bool),
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(PartialEq, Clone)]
 pub struct Statement {
     pub k: StatementKind,
     pub s: usize,
@@ -80,7 +80,6 @@ impl Statement {
 
 pub type Program = Vec<Statement>;
 
-#[derive(Clone, Copy)]
 struct BindingPower {
     l: u8,
     r: u8,
