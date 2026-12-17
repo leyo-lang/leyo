@@ -93,6 +93,8 @@ pub enum InstructionType {
 
     SetProperty(Location, String, Location), // item, property, value
     GetProperty(Location, Location, String), // dest, item, property
+
+    DebugInfo(Location),
 }
 
 pub struct Instruction {
@@ -162,10 +164,10 @@ impl Lowerer {
         }
     }
 
-    fn resolve_namespace_member(&self, namespace: &str, member: &str) -> Option<Registered> {
-        let name = format!("{namespace}.{member}");
-        self.registry.get(&name).copied()
-    }
+    //fn resolve_namespace_member(&self, namespace: &str, member: &str) -> Option<Registered> {
+    //    let name = format!("{namespace}.{member}");
+    //    self.registry.get(&name).copied()
+    //}
 
     fn register_const(&mut self, value: Value) -> ConstantId {
         let cid = ConstantId(self.constants.len());
@@ -523,6 +525,15 @@ impl Lowerer {
 
                     Location::Error
                 }
+            }
+
+            Debug(child) => {
+                let childs = child.s;
+                let childe = child.e;
+
+                let loc = self.lower_expression(*child);
+                self.emit(InstructionType::DebugInfo(loc), childs, childe);
+                loc
             }
 
             Error => ice!(

@@ -278,6 +278,10 @@ pub fn ice_wrapper(message: Option<&str>) -> ! {
 
     println!("Please Report This Along With Above Metadata");
 
+    if UNSAFE.load(std::sync::atomic::Ordering::Relaxed) {
+        println!("Note: this may be a result of using the --unsafe flag")
+    }
+
     exit(1);
 }
 

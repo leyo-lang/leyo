@@ -12,6 +12,7 @@ pub enum ExpressionKind {
     Call(Box<Expression>, Vec<Expression>),
     Index(Box<Expression>, Box<Expression>),
     Property(Box<Expression>, Box<Expression>),
+    Debug(Box<Expression>),
 }
 
 #[derive(PartialEq, Clone, Debug)]
@@ -337,6 +338,11 @@ impl Parser {
 
         while let Some(next) = self.peek() {
             match next.t {
+                QuestionMark => {
+                    self.get();
+                    lhs = Expression::new(Ek::Debug(Box::new(lhs)), lhss, next.e);
+                }
+
                 OpenBracket => {
                     self.get();
 

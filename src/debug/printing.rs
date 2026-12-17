@@ -129,6 +129,10 @@ fn ast_pretty_expression(
 
             ast_pretty_expression(&index.k, &child_prefix, true, "Index", output);
         }
+
+        crate::parser::ExpressionKind::Debug(expr) => {
+            ast_pretty_expression(&expr.k, &child_prefix, true, "Expression", output);
+        }
     }
 }
 
@@ -381,6 +385,10 @@ fn typed_ast_pretty_expression(
 
             typed_ast_pretty_expression(property, &child_prefix, true, "Property", output);
         }
+
+        crate::semantic::TypedExpressionKind::Debug(expr) => {
+            typed_ast_pretty_expression(expr, &child_prefix, true, "Expression", output);
+        }
     }
 }
 
@@ -617,6 +625,10 @@ fn print_ir_instruction(output: &mut String, inst: &crate::ir::Instruction) {
 
         GetProperty(d, o, p) => {
             line!("{} = get_property {}.{}", loc(d), loc(o), p)
+        }
+
+        DebugInfo(l) => {
+            line!("debug {}", loc(l))
         }
     }
 }

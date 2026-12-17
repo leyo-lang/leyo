@@ -99,6 +99,10 @@ fn concrete_expression(
             concrete_expression(index, substitutions, source_id);
         }
 
+        Ek::Debug(child) => {
+            concrete_expression(child, substitutions, source_id);
+        }
+
         Ek::Atom(_) | Ek::Error => {}
     }
 }

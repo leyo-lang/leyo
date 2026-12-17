@@ -54,7 +54,8 @@ pub enum TokenType {
     Semicolon,
     Comma,
     Colon,
-    Excalmation,
+    ExclamationMark,
+    QuestionMark,
     FullStop,
 }
 
@@ -588,8 +589,13 @@ impl Lexer {
                         self.push(token!(self, TokenType::NotEqualTo, "!=", s));
                         self.advance()
                     }
-                    _ => self.push(token!(self, TokenType::Excalmation, '!')),
+                    _ => self.push(token!(self, TokenType::ExclamationMark, '!')),
                 }
+                self.advance();
+            }
+
+            '?' => {
+                self.push(token!(self, TokenType::QuestionMark, '?'));
                 self.advance();
             }
 

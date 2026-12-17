@@ -49,6 +49,7 @@ pub enum TypedExpressionKind {
     Call(Box<TypedExpression>, Vec<TypedExpression>),
     Index(Box<TypedExpression>, Box<TypedExpression>),
     Property(Box<TypedExpression>, Box<TypedExpression>),
+    Debug(Box<TypedExpression>),
 }
 
 #[derive(PartialEq)]
@@ -834,13 +835,14 @@ impl Analyser {
                 )
             }
 
-            _ => {
-                error!(
-                    "Unknown Parser Expression Kind",
-                    self.source_id, expr.s, expr.e
-                );
-                return TypedExpression::err();
+            Debug(child) => {
+                let tchild = self.analyse_expression(child, false);
+                let ty = tchild.t.clone();
+
+                (TypedExpressionKind::Debug(Box::new(tchild)), ty)
             }
+
+            Error => ice!("Uncaught Parser Error Corrupted AST"),
         };
 
         TypedExpression::new(typed, typed_expr_kind, expr.s, expr.e)

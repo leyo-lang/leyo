@@ -18,6 +18,7 @@ fn can_end_statement(token: &tt) -> bool {
             | tt::Character
             | tt::Increment
             | tt::Decrement
+            | tt::QuestionMark
     )
 }
 
