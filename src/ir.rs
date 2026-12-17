@@ -774,6 +774,7 @@ impl Lowerer {
 
                 None
             }
+
             Break => Some(InstructionType::Jump(self.loops.exit)),
 
             Continue => Some(InstructionType::Jump(self.loops.condition)),
@@ -877,6 +878,99 @@ impl Lowerer {
                 self.current = previous;
 
                 None
+            }
+
+            IncDec(target, if_inc, if_int) => {
+                let one = Location::Constant(self.register_const(if if_int {
+                    Value::Integer(1)
+                } else {
+                    Value::Float(1.0)
+                }));
+
+                match target.k {
+                    crate::semantic::TypedExpressionKind::Atom(token) => {
+                        let qualified = self
+                            .current_namespace
+                            .as_ref()
+                            .map(|ns| format!("{ns}.{}", token.v));
+
+                        let registered = qualified
+                            .as_ref()
+                            .and_then(|name| self.registry.get(name))
+                            .or_else(|| self.registry.get(&token.v))
+                            .copied();
+
+                        let old = match registered {
+                            Some(Registered::Variable(id)) => Location::Variable(id),
+                            _ => ice!("Increment/decrement target is not a registered variable."),
+                        };
+
+                        let next = self.register_temporary();
+
+                        if if_inc {
+                            self.emit(InstructionType::Add(next, old, one), stmt.s, stmt.e);
+                        } else {
+                            self.emit(InstructionType::Sub(next, old, one), stmt.s, stmt.e);
+                        }
+
+                        let assign_to = self.shadow_variable(token.v);
+
+                        Some(InstructionType::Store(Location::Variable(assign_to), next))
+                    }
+
+                    crate::semantic::TypedExpressionKind::Index(array, index) => {
+                        let array = self.lower_expression(*array);
+                        let index = self.lower_expression(*index);
+
+                        let old = self.register_temporary();
+
+                        self.emit(InstructionType::GetIndex(old, array, index), stmt.s, stmt.e);
+
+                        let next = self.register_temporary();
+
+                        if if_inc {
+                            self.emit(InstructionType::Add(next, old, one), stmt.s, stmt.e);
+                        } else {
+                            self.emit(InstructionType::Sub(next, old, one), stmt.s, stmt.e);
+                        }
+
+                        Some(InstructionType::SetIndex(array, index, next))
+                    }
+
+                    crate::semantic::TypedExpressionKind::Property(object, property) => {
+                        let object = self.lower_expression(*object);
+
+                        let crate::semantic::TypedExpressionKind::Atom(token) = property.k else {
+                            ice!(
+                                "Assignment property target is not an identifier atom; semantic analysis must validate and preserve its member name."
+                            )
+                        };
+
+                        let old = self.register_temporary();
+
+                        self.emit(
+                            InstructionType::GetProperty(old, object, token.v.clone()),
+                            stmt.s,
+                            stmt.e,
+                        );
+
+                        let next = self.register_temporary();
+
+                        if if_inc {
+                            self.emit(InstructionType::Add(next, old, one), stmt.s, stmt.e);
+                        } else {
+                            self.emit(InstructionType::Sub(next, old, one), stmt.s, stmt.e);
+                        }
+
+                        Some(InstructionType::SetProperty(object, token.v, next))
+                    }
+
+                    _ => {
+                        ice!(
+                            "Non-targetable expression reached increment/decrement lowering; semantic analysis must reject unsupported targets first."
+                        )
+                    }
+                }
             }
 
             Error => {

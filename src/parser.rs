@@ -53,6 +53,7 @@ pub enum StatementKind {
     Function(String, Vec<Expression>, Box<Statement>, bool),
     Return(Option<Expression>),
     Import(Expression, Option<Expression>),
+    IncDec(Expression, bool),
 }
 
 #[derive(PartialEq, Clone, Debug)]
@@ -998,33 +999,7 @@ impl Parser {
                         }
 
                         Some(op) if matches!(op.t, Increment | Decrement) => {
-                            let (binary_type, binary_value) = if op.t == Increment {
-                                (Plus, "+")
-                            } else {
-                                (Minus, "-")
-                            };
-                            let one = Expression::new(
-                                Ek::Atom(crate::lexer::Token {
-                                    t: Integer,
-                                    v: "1".to_string(),
-                                    s: op.s,
-                                    e: op.e,
-                                }),
-                                op.s,
-                                op.e,
-                            );
-                            let binary_op = crate::lexer::Token {
-                                t: binary_type,
-                                v: binary_value.to_string(),
-                                s: op.s,
-                                e: op.e,
-                            };
-                            let value = Expression::new(
-                                Ek::Binary(Box::new(target.clone()), binary_op, Box::new(one)),
-                                target.s,
-                                op.e,
-                            );
-                            Statement::new(Sk::Assignment(target, value), ts, op.e)
+                            Statement::new(Sk::IncDec(target, op.t == Increment), ts, op.e)
                         }
 
                         Some(op)

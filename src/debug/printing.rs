@@ -167,6 +167,8 @@ fn ast_pretty_statement(
         crate::parser::StatementKind::Function(name, _, _, _) => format!("Function: {name}"),
         crate::parser::StatementKind::Return(_) => "Return".to_string(),
         crate::parser::StatementKind::Import(_, _) => "Import".to_string(),
+        crate::parser::StatementKind::IncDec(_, x) if x == &true => "Increment".to_string(),
+        crate::parser::StatementKind::IncDec(_, _) => "Decrement".to_string(),
     };
 
     let _ = writeln!(output, "{}{}{}", prefix, branch, label);
@@ -419,6 +421,10 @@ fn typed_ast_pretty_statement(
             format!("Function -> {:?}: {}", return_value, name)
         }
         crate::semantic::TypedStatementKind::Return(_) => "Return".to_string(),
+        crate::semantic::TypedStatementKind::IncDec(_, x, _) if x == &true => {
+            "Increment".to_string()
+        }
+        crate::semantic::TypedStatementKind::IncDec(_, _, _) => "Decrement".to_string(),
     };
 
     let _ = writeln!(output, "{}{}{}", prefix, branch, label);

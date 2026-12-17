@@ -95,6 +95,7 @@ pub enum TypedStatementKind {
     Continue,
     Function(String, Vec<TypedExpression>, Vec<TypedStatement>, Type),
     Return(Option<TypedExpression>),
+    IncDec(TypedExpression, bool, bool), // obj, is_inc_else_dec, is_int_else_float
 }
 
 pub struct TypedStatement {
@@ -365,7 +366,10 @@ impl Analyser {
         let mut namespace_objects = HashMap::new();
 
         for (n, obj) in scp.objects {
-            if export_all || obj.exported {
+            // Export markers at file scope are accepted by the syntax, but they
+            // do not create a namespace boundary. Keep those items in the
+            // ordinary global scope instead of trying to re-export them.
+            if !is_global && (export_all || obj.exported) {
                 if !allow_exports {
                     if is_global {
                         warn!(
@@ -999,8 +1003,8 @@ impl Analyser {
                 TypedStatementKind::Function(name, tparams, tbody, ret)
             }
 
-            Sk::VariableDeclaration(ref name, ref value, _)
-            | Sk::ConstantDeclaration(ref name, ref value, _) => {
+            Sk::VariableDeclaration(ref name, ref value, exported)
+            | Sk::ConstantDeclaration(ref name, ref value, exported) => {
                 let is_const = matches!(statement.k, Sk::ConstantDeclaration(..));
                 let tname = self.analyse_expression(name, true);
                 let tvalue = self.analyse_expression(value, false);
@@ -1070,7 +1074,7 @@ impl Analyser {
                         kind: ObjectKind::Item(tvalue.t.clone()),
                         typed: Some(tvalue.t.clone()),
                         mutable: !is_const,
-                        exported: false,
+                        exported,
                         usages: 0.into(),
                         s: statement.s,
                         e: statement.e,
@@ -1147,13 +1151,47 @@ impl Analyser {
                 TypedStatementKind::If(tcond, Box::new(tbody), tels.map(Box::new))
             }
 
-            _ => {
-                error!(
-                    "Unknown Statement",
-                    self.source_id, statement.s, statement.e
-                );
-                return TypedStatement::err();
+            Sk::IncDec(target, if_inc) => {
+                let ttarget = self.analyse_expression(&target, true);
+                if !self.is_targetable(&ttarget) {
+                    error!(
+                        "Item Is Not Targetable",
+                        self.source_id, ttarget.s, ttarget.e
+                    )
+                }
+
+                let Some(obj) = self.get_object(&target) else {
+                    error!(
+                        "No Object Found With This Name",
+                        self.source_id, ttarget.s, ttarget.e
+                    );
+                    return TypedStatement::err();
+                };
+
+                if !obj.mutable {
+                    error!(
+                        "Cannot Operate On An Immutable Object",
+                        self.source_id, statement.s, statement.e, "Consider Making This Mutable"
+                    )
+                }
+
+                let is_int = match obj.typed {
+                    Some(Type::Integer) => true,
+                    Some(Type::Float) => false,
+                    Some(_) => {
+                        error!(
+                            "Cannot Increment Non-Number Objects",
+                            self.source_id, obj.s, obj.e
+                        );
+                        return TypedStatement::err();
+                    }
+                    None => ice!("Cannot have a missing type and be mutable"),
+                };
+
+                TypedStatementKind::IncDec(ttarget, if_inc, is_int)
             }
+
+            Sk::End | Sk::Error | Sk::None | Sk::Import(_, _) => unreachable!(),
         };
 
         TypedStatement::new(typed_stmt_kind, statement.s, statement.e)

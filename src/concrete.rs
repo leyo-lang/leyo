@@ -168,6 +168,10 @@ fn concrete_statement(
             }
         }
 
+        Sk::IncDec(expr, _, _) => {
+            concrete_expression(expr, substitutions, source_id);
+        }
+
         Sk::Error | Sk::Break | Sk::Continue => {}
     }
 }
