@@ -576,8 +576,6 @@ fn print_ir_instruction(output: &mut String, inst: &crate::ir::Instruction) {
 
         Store(d, a) => line!("store {}, {}", loc(d), loc(a)),
 
-        Jump(b) => line!("jump b{}", b.0),
-        JumpIf(b, c) => line!("jump_if {}, b{}", loc(c), b.0),
         JumpReturn(b) => line!("jump_return b{}", b.0),
 
         Call(d, f, args) => {
@@ -594,9 +592,6 @@ fn print_ir_instruction(output: &mut String, inst: &crate::ir::Instruction) {
         }
 
         LoadFunction(d, f) => line!("{} = load_function f{}", loc(d), f.0),
-
-        Return(Some(v)) => line!("return {}", loc(v)),
-        Return(None) => line!("return"),
 
         NewArray(d, elements) => {
             out!("{} = new_array [", loc(d));
@@ -633,6 +628,24 @@ fn print_ir_instruction(output: &mut String, inst: &crate::ir::Instruction) {
     }
 }
 
+fn print_ir_terminator(output: &mut String, terminator: &crate::ir::Terminator) {
+    use crate::ir::{Location, Terminator};
+    let loc = |loc: &Location| match loc {
+        Location::Variable(id) => format!("v{}", id.0),
+        Location::Constant(id) => format!("c{}", id.0),
+        Location::Temporary(id) => format!("t{}", id.0),
+        Location::Error => "err".to_string(),
+    };
+    match terminator {
+        Terminator::Jump(b) => writeln!(output, "jump b{}", b.0),
+        Terminator::JumpIf(t, e, c) => writeln!(output, "jump_if {}, b{}, b{}", loc(c), t.0, e.0),
+        Terminator::Return(Some(v)) => writeln!(output, "return {}", loc(v)),
+        Terminator::Return(None) => writeln!(output, "return"),
+        Terminator::Fallen => writeln!(output, "fallen"),
+    }
+    .ok();
+}
+
 pub fn print_ir(ir: &crate::ir::InstructionSet) -> String {
     use std::fmt::Write;
 
@@ -646,6 +659,15 @@ pub fn print_ir(ir: &crate::ir::InstructionSet) -> String {
         for inst in &inst_block.instructions {
             let mut instruction = String::new();
             print_ir_instruction(&mut instruction, inst);
+
+            for line in instruction.lines() {
+                let _ = writeln!(output, "  {}", line);
+            }
+        }
+
+        {
+            let mut instruction = String::new();
+            print_ir_terminator(&mut instruction, &inst_block.terminator);
 
             for line in instruction.lines() {
                 let _ = writeln!(output, "  {}", line);

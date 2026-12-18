@@ -79,13 +79,10 @@ pub enum InstructionType {
 
     Store(Location, Location), // store value in register
 
-    Jump(BlockId),             // block loc
-    JumpIf(BlockId, Location), // block loc, value of condition
-    JumpReturn(BlockId),       // same as jump but come back to caller afterwards
+    JumpReturn(BlockId),       // call a block, then return here
 
     Call(Location, Location, Vec<Location>), // dest, block, params
     LoadFunction(Location, FunctionId),      // dest, func-id
-    Return(Option<Location>),                // optional value
 
     NewArray(Location, Vec<Location>),      // dest, elements
     SetIndex(Location, Location, Location), // array, index, value
@@ -97,6 +94,18 @@ pub enum InstructionType {
     DebugInfo(Location),
 }
 
+pub enum Terminator {
+    Jump(BlockId),
+    JumpIf(BlockId, BlockId, Location),
+    Return(Option<Location>),
+    Fallen,
+}
+
+enum Lowered {
+    Instruction(InstructionType),
+    Terminator(Terminator),
+}
+
 pub struct Instruction {
     pub k: InstructionType,
     pub s: usize,
@@ -105,6 +114,7 @@ pub struct Instruction {
 
 pub struct InstructionBlock {
     pub instructions: Vec<Instruction>,
+    pub terminator: Terminator,
 }
 
 pub struct InstructionSet {
@@ -117,6 +127,7 @@ struct Lowerer {
     source_id: usize,
     result: Vec<InstructionBlock>,
     current: Vec<Instruction>,
+    current_terminator: Option<Terminator>,
     constants: Vec<Value>,
     registry: HashMap<String, Registered>,
     variables: usize,
@@ -132,6 +143,7 @@ impl Lowerer {
             source_id: id,
             result: Vec::new(),
             current: Vec::new(),
+            current_terminator: None,
             constants: Vec::new(),
             registry: HashMap::new(),
             variables: 0,
@@ -155,6 +167,20 @@ impl Lowerer {
 
     fn emit(&mut self, inst: InstructionType, s: usize, e: usize) {
         self.current.push(Instruction { k: inst, s, e });
+    }
+
+    fn terminate(&mut self, terminator: Terminator) {
+        if self.current_terminator.is_some() {
+            ice!("IR block already has a terminator");
+        }
+        self.current_terminator = Some(terminator);
+    }
+
+    fn take_block(&mut self) -> InstructionBlock {
+        InstructionBlock {
+            instructions: std::mem::take(&mut self.current),
+            terminator: self.current_terminator.take().unwrap_or(Terminator::Fallen),
+        }
     }
 
     fn symbol_name(&self, name: &str) -> String {
@@ -543,11 +569,16 @@ impl Lowerer {
     }
 
     fn lower_statement(&mut self, stmt: crate::semantic::TypedStatement) {
+        if self.current_terminator.is_some() {
+            return;
+        }
+
         use crate::semantic::TypedStatementKind::*;
 
         let inst_kind = match stmt.k {
             Block(name, body) => {
                 let previous = std::mem::take(&mut self.current);
+                let previous_terminator = self.current_terminator.take();
 
                 let previous_namespace = self.current_namespace.clone();
 
@@ -563,26 +594,28 @@ impl Lowerer {
 
                 self.result.push(InstructionBlock {
                     instructions: Vec::new(),
+                    terminator: Terminator::Return(None),
                 });
 
                 for stmt in body {
                     self.lower_statement(stmt);
                 }
 
-                let instructions = std::mem::take(&mut self.current);
+                let block = self.take_block();
 
-                self.result[id.0] = InstructionBlock { instructions };
+                self.result[id.0] = block;
 
                 self.current = previous;
+                self.current_terminator = previous_terminator;
                 self.current_namespace = previous_namespace;
 
                 if let Some(name) = name {
                     self.register_block(name, id);
 
                     // Execute namespace initialisation.
-                    Some(InstructionType::JumpReturn(id))
+                    Some(Lowered::Instruction(InstructionType::JumpReturn(id)))
                 } else {
-                    Some(InstructionType::JumpReturn(id))
+                    Some(Lowered::Instruction(InstructionType::JumpReturn(id)))
                 }
             }
 
@@ -597,7 +630,10 @@ impl Lowerer {
 
                 let value = self.lower_expression(expr);
 
-                Some(InstructionType::Store(Location::Variable(var_id), value))
+                Some(Lowered::Instruction(InstructionType::Store(
+                    Location::Variable(var_id),
+                    value,
+                )))
             }
 
             Assignment(name, expr) => {
@@ -607,14 +643,19 @@ impl Lowerer {
                     crate::semantic::TypedExpressionKind::Atom(token) => {
                         let assign_to = self.shadow_variable(token.v);
 
-                        Some(InstructionType::Store(Location::Variable(assign_to), value))
+                        Some(Lowered::Instruction(InstructionType::Store(
+                            Location::Variable(assign_to),
+                            value,
+                        )))
                     }
 
                     crate::semantic::TypedExpressionKind::Index(array, index) => {
                         let array = self.lower_expression(*array);
                         let index = self.lower_expression(*index);
 
-                        Some(InstructionType::SetIndex(array, index, value))
+                        Some(Lowered::Instruction(InstructionType::SetIndex(
+                            array, index, value,
+                        )))
                     }
 
                     crate::semantic::TypedExpressionKind::Property(object, property) => {
@@ -626,7 +667,9 @@ impl Lowerer {
                             )
                         };
 
-                        Some(InstructionType::SetProperty(object, token.v, value))
+                        Some(Lowered::Instruction(InstructionType::SetProperty(
+                            object, token.v, value,
+                        )))
                     }
 
                     _ => {
@@ -649,6 +692,7 @@ impl Lowerer {
                 let exit_id = BlockId(self.result.len() + 2);
 
                 let previous = std::mem::take(&mut self.current);
+                let previous_terminator = self.current_terminator.take();
 
                 let prev_loop_context = std::mem::replace(
                     &mut self.loops,
@@ -659,36 +703,45 @@ impl Lowerer {
                 );
 
                 // jump cond block
-                self.emit(InstructionType::Jump(condition_id), stmt.s, stmt.e);
+                self.terminate(Terminator::Jump(condition_id));
 
                 // cond block
                 let condition_instructions = {
                     let condition = self.lower_expression(condition);
 
-                    self.emit(InstructionType::JumpIf(body_id, condition), stmt.s, stmt.e);
-
-                    self.emit(InstructionType::Jump(exit_id), stmt.s, stmt.e);
+                    self.terminate(Terminator::JumpIf(body_id, exit_id, condition));
 
                     std::mem::take(&mut self.current)
                 };
 
                 self.result.push(InstructionBlock {
                     instructions: condition_instructions,
+                    terminator: self
+                        .current_terminator
+                        .take()
+                        .unwrap_or(Terminator::Return(None)),
                 });
 
                 let body_instructions = {
                     self.lower_statement(*body);
 
-                    self.emit(InstructionType::Jump(condition_id), stmt.s, stmt.e);
+                    if self.current_terminator.is_none() {
+                        self.terminate(Terminator::Jump(condition_id));
+                    }
 
                     std::mem::take(&mut self.current)
                 };
 
                 self.result.push(InstructionBlock {
                     instructions: body_instructions,
+                    terminator: self
+                        .current_terminator
+                        .take()
+                        .unwrap_or(Terminator::Return(None)),
                 });
 
                 self.current = previous;
+                self.current_terminator = previous_terminator;
 
                 self.loops = prev_loop_context;
 
@@ -701,6 +754,7 @@ impl Lowerer {
                 let exit_id = BlockId(self.result.len() + 2);
 
                 let previous = std::mem::take(&mut self.current);
+                let previous_terminator = self.current_terminator.take();
                 let previous_registry = self.registry.clone();
 
                 let prev_loop_context = std::mem::replace(
@@ -734,7 +788,7 @@ impl Lowerer {
                     self.registry.insert(token.v, Registered::Variable(counter));
                 }
 
-                self.emit(InstructionType::Jump(condition_id), stmt.s, stmt.e);
+                self.terminate(Terminator::Jump(condition_id));
 
                 // Condition block.
                 let condition_instructions = {
@@ -747,53 +801,62 @@ impl Lowerer {
                         stmt.e,
                     );
 
-                    self.emit(InstructionType::JumpIf(body_id, condition), stmt.s, stmt.e);
-
-                    self.emit(InstructionType::Jump(exit_id), stmt.s, stmt.e);
+                    self.terminate(Terminator::JumpIf(body_id, exit_id, condition));
 
                     std::mem::take(&mut self.current)
                 };
 
                 self.result.push(InstructionBlock {
                     instructions: condition_instructions,
+                    terminator: self
+                        .current_terminator
+                        .take()
+                        .unwrap_or(Terminator::Return(None)),
                 });
 
                 // Body block.
                 let body_instructions = {
                     self.lower_statement(*body);
 
-                    // Increment counter.
-                    let one = Location::Constant(self.register_const(Value::Integer(1)));
-                    let next = self.register_temporary();
+                    if self.current_terminator.is_none() {
+                        // Increment counter.
+                        let one = Location::Constant(self.register_const(Value::Integer(1)));
+                        let next = self.register_temporary();
 
-                    self.emit(InstructionType::Add(next, counter_loc, one), stmt.s, stmt.e);
+                        self.emit(InstructionType::Add(next, counter_loc, one), stmt.s, stmt.e);
 
-                    self.emit(InstructionType::Store(counter_loc, next), stmt.s, stmt.e);
+                        self.emit(InstructionType::Store(counter_loc, next), stmt.s, stmt.e);
 
-                    self.emit(InstructionType::Jump(condition_id), stmt.s, stmt.e);
+                        self.terminate(Terminator::Jump(condition_id));
+                    }
 
                     std::mem::take(&mut self.current)
                 };
 
                 self.result.push(InstructionBlock {
                     instructions: body_instructions,
+                    terminator: self
+                        .current_terminator
+                        .take()
+                        .unwrap_or(Terminator::Return(None)),
                 });
 
                 self.current = previous;
+                self.current_terminator = previous_terminator;
                 self.registry = previous_registry;
                 self.loops = prev_loop_context;
 
                 None
             }
 
-            Break => Some(InstructionType::Jump(self.loops.exit)),
+            Break => Some(Lowered::Terminator(Terminator::Jump(self.loops.exit))),
 
-            Continue => Some(InstructionType::Jump(self.loops.condition)),
+            Continue => Some(Lowered::Terminator(Terminator::Jump(self.loops.condition))),
 
             Return(expr) => {
                 let value = expr.map(|expr| self.lower_expression(expr));
 
-                Some(InstructionType::Return(value))
+                Some(Lowered::Terminator(Terminator::Return(value)))
             }
 
             Function(name, params, body, _ret_type) => {
@@ -803,6 +866,7 @@ impl Lowerer {
 
                 // save state
                 let previous_current = std::mem::take(&mut self.current);
+                let previous_terminator = self.current_terminator.take();
                 let previous_registry = self.registry.clone();
                 let previous_loops = std::mem::replace(
                     &mut self.loops,
@@ -835,10 +899,17 @@ impl Lowerer {
 
                 let instructions = std::mem::take(&mut self.current);
 
-                self.result.push(InstructionBlock { instructions });
+                self.result.push(InstructionBlock {
+                    instructions,
+                    terminator: self
+                        .current_terminator
+                        .take()
+                        .unwrap_or(Terminator::Return(None)),
+                });
 
                 // restore state
                 self.current = previous_current;
+                self.current_terminator = previous_terminator;
                 self.registry = previous_registry;
                 self.loops = previous_loops;
 
@@ -852,25 +923,26 @@ impl Lowerer {
 
                 let condition_value = self.lower_expression(condition);
 
-                self.emit(
-                    InstructionType::JumpIf(then_id, condition_value),
-                    stmt.s,
-                    stmt.e,
-                );
-
-                self.emit(InstructionType::Jump(else_id), stmt.s, stmt.e);
+                self.terminate(Terminator::JumpIf(then_id, else_id, condition_value));
 
                 let previous = std::mem::take(&mut self.current);
+                let previous_terminator = self.current_terminator.take();
 
                 // then
                 self.lower_statement(*body);
 
-                self.emit(InstructionType::Jump(continuation_id), stmt.s, stmt.e);
+                if self.current_terminator.is_none() {
+                    self.terminate(Terminator::Jump(continuation_id));
+                }
 
                 let then_instructions = std::mem::take(&mut self.current);
 
                 self.result.push(InstructionBlock {
                     instructions: then_instructions,
+                    terminator: self
+                        .current_terminator
+                        .take()
+                        .unwrap_or(Terminator::Return(None)),
                 });
 
                 // else
@@ -878,15 +950,22 @@ impl Lowerer {
                     self.lower_statement(*els);
                 }
 
-                self.emit(InstructionType::Jump(continuation_id), stmt.s, stmt.e);
+                if self.current_terminator.is_none() {
+                    self.terminate(Terminator::Jump(continuation_id));
+                }
 
                 let else_instructions = std::mem::take(&mut self.current);
 
                 self.result.push(InstructionBlock {
                     instructions: else_instructions,
+                    terminator: self
+                        .current_terminator
+                        .take()
+                        .unwrap_or(Terminator::Return(None)),
                 });
 
                 self.current = previous;
+                self.current_terminator = previous_terminator;
 
                 None
             }
@@ -926,7 +1005,10 @@ impl Lowerer {
 
                         let assign_to = self.shadow_variable(token.v);
 
-                        Some(InstructionType::Store(Location::Variable(assign_to), next))
+                        Some(Lowered::Instruction(InstructionType::Store(
+                            Location::Variable(assign_to),
+                            next,
+                        )))
                     }
 
                     crate::semantic::TypedExpressionKind::Index(array, index) => {
@@ -945,7 +1027,9 @@ impl Lowerer {
                             self.emit(InstructionType::Sub(next, old, one), stmt.s, stmt.e);
                         }
 
-                        Some(InstructionType::SetIndex(array, index, next))
+                        Some(Lowered::Instruction(InstructionType::SetIndex(
+                            array, index, next,
+                        )))
                     }
 
                     crate::semantic::TypedExpressionKind::Property(object, property) => {
@@ -973,7 +1057,9 @@ impl Lowerer {
                             self.emit(InstructionType::Sub(next, old, one), stmt.s, stmt.e);
                         }
 
-                        Some(InstructionType::SetProperty(object, token.v, next))
+                        Some(Lowered::Instruction(InstructionType::SetProperty(
+                            object, token.v, next,
+                        )))
                     }
 
                     _ => {
@@ -992,7 +1078,10 @@ impl Lowerer {
         };
 
         if let Some(ik) = inst_kind {
-            self.emit(ik, stmt.s, stmt.e)
+            match ik {
+                Lowered::Instruction(ik) => self.emit(ik, stmt.s, stmt.e),
+                Lowered::Terminator(terminator) => self.terminate(terminator),
+            }
         }
     }
 
@@ -1005,6 +1094,10 @@ impl Lowerer {
 
         InstructionBlock {
             instructions: std::mem::take(&mut self.current),
+            terminator: self
+                .current_terminator
+                .take()
+                .unwrap_or(Terminator::Return(None)),
         }
     }
 }
