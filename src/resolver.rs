@@ -429,11 +429,7 @@ impl ModuleResolver {
                 let child_ast = self.build_ast(import.module);
 
                 result.push(crate::parser::Statement::new(
-                    crate::parser::StatementKind::Block(
-                        Some(import.ident.clone()),
-                        child_ast,
-                        false,
-                    ),
+                    crate::parser::StatementKind::Block(Some(import.ident.clone()), child_ast),
                     stmt.s,
                     stmt.e,
                 ));

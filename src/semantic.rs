@@ -79,16 +79,16 @@ pub enum TypedStatementKind {
     ConstantDeclaration(TypedExpression, TypedExpression),
     Assignment(TypedExpression, TypedExpression),
     Evaluation(TypedExpression),
-    Loop(TypedExpression, Box<TypedStatement>),
+    Loop(TypedExpression, Vec<TypedStatement>),
     If(
         TypedExpression,
-        Box<TypedStatement>,
-        Option<Box<TypedStatement>>,
+        Vec<TypedStatement>,
+        Option<Vec<TypedStatement>>,
     ),
     Repeat(
         TypedExpression,
         Option<TypedExpression>,
-        Box<TypedStatement>,
+        Vec<TypedStatement>,
     ),
     Break,
     Continue,
@@ -365,9 +365,6 @@ impl Analyser {
         let mut namespace_objects = HashMap::new();
 
         for (n, obj) in scp.objects {
-            // Export markers at file scope are accepted by the syntax, but they
-            // do not create a namespace boundary. Keep those items in the
-            // ordinary global scope instead of trying to re-export them.
             if !is_global && (export_all || obj.exported) {
                 if !allow_exports {
                     if is_global {
@@ -421,8 +418,6 @@ impl Analyser {
                 return;
             };
 
-            // Keep private members available to code in this module, but expose
-            // only explicitly exported members through a normal namespace.
             let members = if export_all {
                 namespace_objects
             } else {
@@ -437,7 +432,6 @@ impl Analyser {
                     typed: None,
                     mutable: false,
 
-                    // Preserve the namespace's original export metadata.
                     exported: export_all,
 
                     usages: std::cell::Cell::from(0),
@@ -845,18 +839,34 @@ impl Analyser {
 
         TypedExpression::new(typed, typed_expr_kind, expr.s, expr.e)
     }
-
     fn analyse_statement(&mut self, statement: crate::parser::Statement) -> TypedStatement {
+        self.analyse_statement_inner(statement, false)
+    }
+
+    fn analyse_statement_inner(
+        &mut self,
+        statement: crate::parser::Statement,
+        exported: bool,
+    ) -> TypedStatement {
         use crate::parser::StatementKind as Sk;
 
+        let s = statement.s;
+        let e = statement.e;
+
         let typed_stmt_kind = match statement.k {
+            // unwrap export
+            Sk::Export(inner) => {
+                return self.analyse_statement_inner(*inner, true);
+            }
+
             Sk::Assignment(target, value) => {
                 let ttarget = self.analyse_expression(&target, true);
+
                 if !self.is_targetable(&ttarget) {
                     error!(
                         "Item Is Not Targetable",
                         self.source_id, ttarget.s, ttarget.e
-                    )
+                    );
                 }
 
                 let tvalue = self.analyse_expression(&value, false);
@@ -872,8 +882,8 @@ impl Analyser {
                 if !obj.mutable {
                     error!(
                         "Cannot Reassign An Immutable Object",
-                        self.source_id, statement.s, statement.e, "Consider Making This Immutable"
-                    )
+                        self.source_id, s, e, "Consider Making This Immutable"
+                    );
                 }
 
                 let expected_type = match &obj.kind {
@@ -888,52 +898,55 @@ impl Analyser {
                 match &expected_type {
                     Some(expected) if self.verify(&tvalue.t, expected).is_ok() => {}
                     _ => {
-                        error!("Assigned value does not match the declared item type", self.source_id, obj_s, obj_e,
-                            format!("The assigned expression has type {:?}; the item was declared as {:?}.", tvalue.t, expected_type).as_str());
+                        error!(
+"Assigned value does not match the declared item type",
+self.source_id,
+obj_s,
+obj_e,
+format!(
+"The assigned expression has type {:?}; the item was declared as {:?}.",
+tvalue.t, expected_type
+)
+.as_str()
+);
                     }
                 }
 
                 TypedStatementKind::Assignment(ttarget, tvalue)
             }
 
-            Sk::Block(name, stmts, exported) => TypedStatementKind::Block(
-                name.clone(),
-                self.analyse_scope(stmts, name.clone(), exported, name.is_some(), false)
-                    .0,
-            ),
+            Sk::Block(name, stmts) => {
+                let typed_stmts = self
+                    .analyse_scope(stmts, name.clone(), false, name.is_some(), false)
+                    .0;
+
+                TypedStatementKind::Block(name, typed_stmts)
+            }
 
             Sk::Break => TypedStatementKind::Break,
 
             Sk::Continue => TypedStatementKind::Continue,
 
             Sk::Return(value) => {
-                let tvalue = if let Some(v) = value {
-                    let texpr = self.analyse_expression(&v, false);
-                    Some(texpr)
-                } else {
-                    None
-                };
+                let tvalue = value.map(|v| self.analyse_expression(&v, false));
 
                 TypedStatementKind::Return(tvalue)
             }
 
-            Sk::Function(name, params, body, exported) => {
-                let bodys = body.s;
-                let bodye = body.e;
-
+            Sk::Function(name, params, body) => {
                 if self.is_name_keyword(&name) {
-                    error!("Shadows Keyword", self.source_id, statement.s, statement.e)
+                    error!("Shadows Keyword", self.source_id, s, e);
                 }
 
                 let mut tparams = Vec::new();
 
                 for param in params {
-                    let Some(mut name) = self.flatten_expr(&param) else {
+                    let Some(mut flattened_name) = self.flatten_expr(&param) else {
                         error!("Param Is Invalid Name", self.source_id, param.s, param.e);
                         return TypedStatement::err();
                     };
 
-                    if name.len() != 1 {
+                    if flattened_name.len() != 1 {
                         error!(
                             "Params Must Be A Single Identifier",
                             self.source_id, param.s, param.e
@@ -941,7 +954,7 @@ impl Analyser {
                         return TypedStatement::err();
                     }
 
-                    let name = std::mem::take(&mut name[0]);
+                    let name = std::mem::take(&mut flattened_name[0]);
 
                     if self.is_name_keyword(&name) {
                         error!("Shadows Keyword", self.source_id, param.s, param.e);
@@ -976,17 +989,10 @@ impl Analyser {
                     ));
                 }
 
-                let mut types = Vec::new();
-                for tparam in &tparams {
-                    types.push(tparam.t.clone());
-                }
+                let types: Vec<Type> = tparams.iter().map(|param| param.t.clone()).collect();
 
-                let stmts = match body.k {
-                    crate::parser::StatementKind::Block(_, stmts, _) => stmts,
-                    _ => Vec::from([*body]),
-                };
+                let (tbody, ret) = self.analyse_scope(body, None, false, false, false);
 
-                let (tbody, ret) = self.analyse_scope(stmts, None, false, false, false);
                 let ret = ret.unwrap_or(Type::Void);
 
                 self.new_object(Object {
@@ -996,16 +1002,17 @@ impl Analyser {
                     mutable: false,
                     exported,
                     usages: 0.into(),
-                    s: bodys,
-                    e: bodye,
+                    s,
+                    e,
                 });
 
                 TypedStatementKind::Function(name, tparams, tbody, ret)
             }
 
-            Sk::VariableDeclaration(ref name, ref value, exported)
-            | Sk::ConstantDeclaration(ref name, ref value, exported) => {
+            Sk::VariableDeclaration(ref name, ref value)
+            | Sk::ConstantDeclaration(ref name, ref value) => {
                 let is_const = matches!(statement.k, Sk::ConstantDeclaration(..));
+
                 let tname = self.analyse_expression(name, true);
                 let tvalue = self.analyse_expression(value, false);
 
@@ -1013,9 +1020,11 @@ impl Analyser {
                     error!("Name Is Invalid", self.source_id, name.s, name.e);
                     return TypedStatement::err();
                 };
+
                 let Some(last) = flat_name.pop() else {
                     ice!(
-                        "flatten_expr returned an empty name path for a declaration; a valid declaration must contain at least one identifier."
+                        "flatten_expr returned an empty name path for a declaration; 
+a valid declaration must contain at least one identifier."
                     );
                 };
 
@@ -1025,9 +1034,11 @@ impl Analyser {
 
                 let Some(current_scope) = self.scopes.last_mut() else {
                     ice!(
-                        "Analyser reached a declaration with no active scope; analyse_statement must only run inside analyse_scope."
+                        "Analyser reached a declaration with no active scope; 
+analyse_statement must only run inside analyse_scope."
                     );
                 };
+
                 let mut add_to = &mut current_scope.objects;
 
                 for level in flat_name {
@@ -1041,8 +1052,8 @@ impl Analyser {
                                 mutable: false,
                                 exported: false,
                                 usages: 0.into(),
-                                s: statement.s,
-                                e: statement.e,
+                                s,
+                                e,
                             },
                         );
                     }
@@ -1076,8 +1087,8 @@ impl Analyser {
                         mutable: !is_const,
                         exported,
                         usages: 0.into(),
-                        s: statement.s,
-                        e: statement.e,
+                        s,
+                        e,
                     },
                 );
 
@@ -1090,48 +1101,49 @@ impl Analyser {
 
             Sk::Evaluation(expr) => {
                 let texpr = self.analyse_expression(&expr, false);
-
                 TypedStatementKind::Evaluation(texpr)
             }
 
-            Sk::Loop(cond, stmt) => {
+            Sk::Loop(cond, body) => {
                 let tcond = self.analyse_expression(&cond, false);
 
                 if tcond.t != Type::Bool {
                     error!(
                         "Condition Must Evaluate To Boolean",
                         self.source_id, tcond.s, tcond.e
-                    )
+                    );
                 }
 
-                let tstmt = self.analyse_statement(*stmt);
+                let tbody = self.analyse_scope(body, None, false, false, false).0;
 
-                TypedStatementKind::Loop(tcond, Box::new(tstmt))
+                TypedStatementKind::Loop(tcond, tbody)
             }
 
-            Sk::Repeat(cond, index, stmt) => {
+            Sk::Repeat(cond, index, body) => {
                 let tindex = if let Some(index) = index {
                     let Some(flat) = self.flatten_expr(&index) else {
                         return TypedStatement::err();
                     };
 
                     self.create_object(flat, false, false, &Type::Integer, index.s, index.e);
+
                     Some(self.analyse_expression(&index, true))
                 } else {
                     None
                 };
 
                 let tcond = self.analyse_expression(&cond, false);
-                let tstmt = self.analyse_statement(*stmt);
 
                 if tcond.t != Type::Integer {
                     error!(
                         "Repeat Count Must Evaluate To Integer",
                         self.source_id, tcond.s, tcond.e
-                    )
+                    );
                 }
 
-                TypedStatementKind::Repeat(tcond, tindex, Box::new(tstmt))
+                let tbody = self.analyse_scope(body, None, false, false, false).0;
+
+                TypedStatementKind::Repeat(tcond, tindex, tbody)
             }
 
             Sk::If(cond, body, els) => {
@@ -1141,23 +1153,24 @@ impl Analyser {
                     error!(
                         "Condition Must Evaluate To Boolean",
                         self.source_id, tcond.s, tcond.e
-                    )
+                    );
                 }
 
-                let tbody = self.analyse_statement(*body);
+                let tbody = self.analyse_scope(body, None, false, false, false).0;
 
-                let tels = els.map(|x| self.analyse_statement(*x));
+                let tels = els.map(|body| self.analyse_scope(body, None, false, false, false).0);
 
-                TypedStatementKind::If(tcond, Box::new(tbody), tels.map(Box::new))
+                TypedStatementKind::If(tcond, tbody, tels)
             }
 
             Sk::IncDec(target, if_inc) => {
                 let ttarget = self.analyse_expression(&target, true);
+
                 if !self.is_targetable(&ttarget) {
                     error!(
                         "Item Is Not Targetable",
                         self.source_id, ttarget.s, ttarget.e
-                    )
+                    );
                 }
 
                 let Some(obj) = self.get_object(&target) else {
@@ -1171,8 +1184,8 @@ impl Analyser {
                 if !obj.mutable {
                     error!(
                         "Cannot Operate On An Immutable Object",
-                        self.source_id, statement.s, statement.e, "Consider Making This Mutable"
-                    )
+                        self.source_id, s, e, "Consider Making This Immutable"
+                    );
                 }
 
                 let is_int = match obj.typed {
@@ -1191,10 +1204,18 @@ impl Analyser {
                 TypedStatementKind::IncDec(ttarget, if_inc, is_int)
             }
 
-            Sk::End | Sk::Error | Sk::None | Sk::Import(_, _) => unreachable!(),
+            Sk::Import(_, _) => {
+                unreachable!(
+                    "Import statements should be handled before semantic statement analysis"
+                )
+            }
+
+            Sk::End | Sk::Error | Sk::None => {
+                unreachable!("Invalid parser statement reached semantic analysis")
+            }
         };
 
-        TypedStatement::new(typed_stmt_kind, statement.s, statement.e)
+        TypedStatement::new(typed_stmt_kind, s, e)
     }
 
     fn analyse_scope(

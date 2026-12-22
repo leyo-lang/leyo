@@ -132,15 +132,21 @@ fn concrete_statement(
 
         Sk::Loop(cond, body) => {
             concrete_expression(cond, substitutions, source_id);
-            concrete_statement(body, substitutions, source_id);
+            for stmt in body {
+                concrete_statement(stmt, substitutions, source_id);
+            }
         }
 
         Sk::If(cond, body, els) => {
             concrete_expression(cond, substitutions, source_id);
-            concrete_statement(body, substitutions, source_id);
+            for stmt in body {
+                concrete_statement(stmt, substitutions, source_id);
+            }
 
             if let Some(els) = els {
-                concrete_statement(els, substitutions, source_id);
+                for stmt in els {
+                    concrete_statement(stmt, substitutions, source_id);
+                }
             }
         }
 
@@ -151,7 +157,9 @@ fn concrete_statement(
                 concrete_expression(index, substitutions, source_id);
             }
 
-            concrete_statement(body, substitutions, source_id);
+            for stmt in body {
+                concrete_statement(stmt, substitutions, source_id);
+            }
         }
 
         Sk::Function(_, params, body, ret) => {
@@ -177,6 +185,16 @@ fn concrete_statement(
         }
 
         Sk::Error | Sk::Break | Sk::Continue => {}
+    }
+}
+
+fn concrete_block(
+    stmts: &mut [TypedStatement],
+    substitutions: &HashMap<usize, Type>,
+    source_id: usize,
+) {
+    for stmt in stmts {
+        concrete_statement(stmt, substitutions, source_id);
     }
 }
 

@@ -79,7 +79,7 @@ pub enum InstructionType {
 
     Store(Location, Location), // store value in register
 
-    JumpReturn(BlockId),       // call a block, then return here
+    JumpReturn(BlockId), // call a block, then return here
 
     Call(Location, Location, Vec<Location>), // dest, block, params
     LoadFunction(Location, FunctionId),      // dest, func-id

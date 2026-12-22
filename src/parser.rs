@@ -41,20 +41,21 @@ pub enum StatementKind {
     None,
     End,
     Error,
-    Block(Option<String>, Vec<Statement>, bool),
-    VariableDeclaration(Expression, Expression, bool),
-    ConstantDeclaration(Expression, Expression, bool),
+    Block(Option<String>, Vec<Statement>),
+    VariableDeclaration(Expression, Expression),
+    ConstantDeclaration(Expression, Expression),
     Assignment(Expression, Expression),
     Evaluation(Expression),
-    Loop(Expression, Box<Statement>),
-    If(Expression, Box<Statement>, Option<Box<Statement>>),
-    Repeat(Expression, Option<Expression>, Box<Statement>),
+    Loop(Expression, Vec<Statement>),
+    If(Expression, Vec<Statement>, Option<Vec<Statement>>),
+    Repeat(Expression, Option<Expression>, Vec<Statement>),
     Break,
     Continue,
-    Function(String, Vec<Expression>, Box<Statement>, bool),
+    Function(String, Vec<Expression>, Vec<Statement>),
     Return(Option<Expression>),
     Import(Expression, Option<Expression>),
     IncDec(Expression, bool),
+    Export(Box<Statement>),
 }
 
 #[derive(PartialEq, Clone)]
@@ -497,7 +498,34 @@ impl Parser {
         lhs
     }
 
-    fn parse_statement(&mut self) -> Statement {
+    fn parse_one_or_more(&mut self) -> Option<Vec<Statement>> {
+        use crate::lexer::TokenType::{Colon, OpenBrace};
+
+        let Some(current) = self.get() else {
+            fatal!(
+                "EOF When Expected Block",
+                self.source_id,
+                self.last_token.s,
+                self.last_token.e
+            )
+        };
+
+        match current.t {
+            Colon => Some(vec![self.parse_statement(false)]),
+
+            OpenBrace => Some(self.parse_block()),
+
+            _ => {
+                error!(
+                    "Expected Colon Or OpenBrace",
+                    self.source_id, current.s, current.e
+                );
+                None
+            }
+        }
+    }
+
+    fn parse_statement(&mut self, is_exported: bool) -> Statement {
         use crate::lexer::TokenType::*;
 
         let ot = self.get();
@@ -518,9 +546,13 @@ impl Parser {
             return Statement::new(Sk::None, 0, 0);
         };
 
-        match if t.t != String { t.v.as_str() } else { "_" } {
+        let mut can_export = false;
+
+        let res = match if t.t != String { t.v.as_str() } else { "_" } {
             "new" => {
-                let Some(mut c) = self.peek() else {
+                can_export = true;
+
+                let Some(c) = self.get() else {
                     fatal!(
                         "Keyword Followed By EOF",
                         self.source_id,
@@ -528,26 +560,6 @@ impl Parser {
                         t.e,
                         "Consider Removing This Keyword"
                     )
-                };
-
-                self.get();
-
-                let mut export = c.t == Identifier && c.v == "export";
-                if export {
-                    let Some(next) = self.peek() else {
-                        fatal!("Declaration Followed By EOF", self.source_id, c.s, c.e)
-                    };
-                    c = next;
-                    self.get();
-                }
-
-                let Some(t) = self.peek() else {
-                    fatal!("Declaration Followed By EOF", self.source_id, t.s, t.e)
-                };
-
-                if t.t == Identifier && t.v == "export" {
-                    export = true;
-                    self.get();
                 };
 
                 if c.v == "const" {
@@ -576,7 +588,6 @@ impl Parser {
                         Sk::ConstantDeclaration(
                             name,
                             self.parse_expression(BindingPower::default()),
-                            export,
                         ),
                         t.s,
                         self.last_token.e,
@@ -608,7 +619,6 @@ impl Parser {
                         Sk::VariableDeclaration(
                             name,
                             self.parse_expression(BindingPower::default()),
-                            export,
                         ),
                         t.s,
                         self.last_token.e,
@@ -622,11 +632,7 @@ impl Parser {
                     fatal!("Exceeded Maximum Depth", self.source_id, t.s, t.e)
                 }
                 self.depth = new_depth;
-                Statement::new(
-                    Sk::Block(None, self.parse_block(), false),
-                    t.s,
-                    self.last_token.e,
-                )
+                Statement::new(Sk::Block(None, self.parse_block()), t.s, self.last_token.e)
             }
 
             "}" => {
@@ -646,53 +652,20 @@ impl Parser {
 
             "while" => {
                 let expr = self.parse_expression(BindingPower::default());
-                let Some(opening) = self.peek() else {
-                    fatal!(
-                        "While Loop Unopened",
-                        self.source_id,
-                        self.last_token.e - 1,
-                        self.last_token.e
-                    )
+
+                let Some(stmts) = self.parse_one_or_more() else {
+                    return Statement::err();
                 };
 
-                if !matches!(opening.t, OpenBrace | Colon | Semicolon) {
-                    error!(
-                        "Expected While Loop Body",
-                        self.source_id, opening.s, opening.e
-                    );
-                    return Statement::err();
-                }
-                if opening.t == Colon {
-                    self.get();
-                }
-                let stmt = self.parse_statement();
-                let stmte = stmt.e;
-
-                Statement::new(Sk::Loop(expr, Box::new(stmt)), t.e, stmte)
+                Statement::new(Sk::Loop(expr, stmts), t.e, self.last_token.e)
             }
 
             "if" => {
                 let expr = self.parse_expression(BindingPower::default());
-                let Some(opening) = self.peek() else {
-                    fatal!(
-                        "If Statement Unopened",
-                        self.source_id,
-                        self.last_token.e - 1,
-                        self.last_token.e
-                    )
-                };
 
-                if opening.t == Colon {
-                    self.get();
-                } else if opening.t != OpenBrace {
-                    error!(
-                        "Expected If Statement Body",
-                        self.source_id, opening.s, opening.e
-                    );
+                let Some(stmts) = self.parse_one_or_more() else {
                     return Statement::err();
-                }
-
-                let stmt = self.parse_statement();
+                };
 
                 let had_semicolon = if self.peek().is_some_and(|t| t.t == Semicolon) {
                     self.get()
@@ -706,13 +679,15 @@ impl Parser {
                 {
                     self.get();
                     match self.peek() {
-                        Some(x) if x.t == Colon => {
-                            self.get();
-                            Some(Box::new(self.parse_statement()))
+                        Some(x) if x.t == Colon || x.t == OpenBrace => {
+                            let Some(stmts) = self.parse_one_or_more() else {
+                                return Statement::err();
+                            };
+
+                            Some(stmts)
                         }
-                        Some(x) if x.t == OpenBrace => Some(Box::new(self.parse_statement())),
-                        Some(x) if x.t == Identifier && x.v == "if" => {
-                            Some(Box::new(self.parse_statement()))
+                        Some(x) if (x.t == Identifier && x.v == "if") => {
+                            Some(vec![self.parse_statement(false)])
                         }
                         Some(x) => {
                             error!(
@@ -732,11 +707,7 @@ impl Parser {
                     None
                 };
 
-                Statement::new(
-                    Sk::If(expr, Box::new(stmt), else_clause),
-                    t.s,
-                    self.last_token.e,
-                )
+                Statement::new(Sk::If(expr, stmts, else_clause), t.s, self.last_token.e)
             }
 
             "repeat" => {
@@ -752,29 +723,11 @@ impl Parser {
                     None
                 };
 
-                let Some(opening) = self.peek() else {
-                    fatal!(
-                        "Repeat Statement Unopened",
-                        self.source_id,
-                        self.last_token.e - 1,
-                        self.last_token.e
-                    )
+                let Some(stmts) = self.parse_one_or_more() else {
+                    return Statement::err();
                 };
 
-                if opening.t == Colon {
-                    self.get();
-                } else if opening.t != OpenBrace {
-                    error!(
-                        "Expected Repeat Statement Body",
-                        self.source_id, opening.s, opening.e
-                    );
-                    return Statement::err();
-                }
-
-                let stmt = self.parse_statement();
-                let stmte = stmt.e;
-
-                Statement::new(Sk::Repeat(count, target, Box::new(stmt)), t.s, stmte)
+                Statement::new(Sk::Repeat(count, target, stmts), t.s, self.last_token.e)
             }
 
             "break" => Statement::new(Sk::Break, t.s, t.e),
@@ -795,6 +748,8 @@ impl Parser {
             }
 
             "ns" => {
+                can_export = true;
+
                 let Some(t) = self.peek() else {
                     fatal!(
                         "NS Keyword Followed By EOF",
@@ -803,11 +758,6 @@ impl Parser {
                         t.e,
                         "Consider Removing This Keyword"
                     )
-                };
-
-                let export = t.t == Identifier && t.v == "export";
-                if export {
-                    self.get();
                 };
 
                 let name = self.peek();
@@ -852,24 +802,11 @@ impl Parser {
                     fatal!("Exceeded Maximum Depth", self.source_id, t.s, t.e)
                 }
                 self.depth = new_depth;
-                Statement::new(Sk::Block(name, self.parse_block(), export), t.s, next.e)
+                Statement::new(Sk::Block(name, self.parse_block()), t.s, next.e)
             }
 
             "fn" => {
-                let Some(t) = self.peek() else {
-                    fatal!(
-                        "Keyword Followed By EOF",
-                        self.source_id,
-                        t.s,
-                        t.e,
-                        "Consider Removing This Keyword"
-                    )
-                };
-
-                let export = t.t == Identifier && t.v == "export";
-                if export {
-                    self.get();
-                };
+                can_export = true;
 
                 let Some(name) = self.get() else {
                     fatal!("Unnamed Function", self.source_id, t.s, t.e)
@@ -942,34 +879,11 @@ impl Parser {
                     }
                 }
 
-                match self.peek() {
-                    Some(t) if t.t == OpenBrace => {}
-                    Some(t) if t.t == Colon => {
-                        self.get();
-                    }
-                    Some(t) => {
-                        error!(
-                            "Expected a function body",
-                            self.source_id,
-                            t.s,
-                            t.e,
-                            "Start the body with `{` or separate a single statement body with `:`."
-                        );
-                        return Statement::err();
-                    }
-                    None => {
-                        fatal!("No Function Body", self.source_id, t.s, t.e);
-                    }
-                }
+                let Some(stmts) = self.parse_one_or_more() else {
+                    return Statement::err();
+                };
 
-                let stmt = self.parse_statement();
-                let stmte = stmt.e;
-
-                Statement::new(
-                    Sk::Function(name.v, args, Box::new(stmt), export),
-                    t.s,
-                    stmte,
-                )
+                Statement::new(Sk::Function(name.v, args, stmts), t.s, self.last_token.e)
             }
 
             "import" => {
@@ -986,6 +900,13 @@ impl Parser {
                 };
 
                 Statement::new(Sk::Import(path, ident), t.s, self.last_token.e)
+            }
+
+            "export" => {
+                let stmt = self.parse_statement(true);
+                let stmte = stmt.e;
+
+                Statement::new(Sk::Export(Box::new(stmt)), t.s, stmte)
             }
 
             _ => {
@@ -1077,7 +998,16 @@ impl Parser {
                     Statement::new(Sk::Evaluation(expr), exprs, expre)
                 }
             }
+        };
+
+        if is_exported && !can_export {
+            error!(
+                "Cannot Export This Statement",
+                self.source_id, res.s, res.e, "Consider removing this export"
+            )
         }
+
+        res
 
         //error!("Unknown Statement", self.source_id, t.s, t.e);
         //Statement::err()
@@ -1086,7 +1016,7 @@ impl Parser {
     fn parse_block(&mut self) -> Vec<Statement> {
         let mut result = Vec::new();
         loop {
-            let stmt = self.parse_statement();
+            let stmt = self.parse_statement(false);
 
             if stmt.k == Sk::End {
                 break;

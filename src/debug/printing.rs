@@ -148,34 +148,34 @@ fn ast_pretty_statement(
         crate::parser::StatementKind::None => "None".to_string(),
         crate::parser::StatementKind::End => "End".to_string(),
         crate::parser::StatementKind::Error => "Error".to_string(),
-        crate::parser::StatementKind::Block(n, _, _) => {
-            if let Some(name) = n {
-                format!("Namespace: {name}")
-            } else {
-                "Block".to_string()
-            }
-        }
+        crate::parser::StatementKind::Block(n, _) => n
+            .as_ref()
+            .map(|name| format!("Namespace: {name}"))
+            .unwrap_or_else(|| "Block".to_string()),
         crate::parser::StatementKind::Loop(_, _) => "Loop".to_string(),
         crate::parser::StatementKind::If(_, _, _) => "If".to_string(),
         crate::parser::StatementKind::Repeat(_, _, _) => "Repeat".to_string(),
-        crate::parser::StatementKind::VariableDeclaration(_, _, _) => {
+        crate::parser::StatementKind::VariableDeclaration(_, _) => {
             "VariableDeclaration".to_string()
         }
-        crate::parser::StatementKind::ConstantDeclaration(_, _, _) => {
+        crate::parser::StatementKind::ConstantDeclaration(_, _) => {
             "ConstantDeclaration".to_string()
         }
         crate::parser::StatementKind::Assignment(_, _) => "Assignment".to_string(),
         crate::parser::StatementKind::Evaluation(_) => "Expression".to_string(),
         crate::parser::StatementKind::Break => "Break".to_string(),
         crate::parser::StatementKind::Continue => "Continue".to_string(),
-        crate::parser::StatementKind::Function(name, _, _, _) => format!("Function: {name}"),
+        crate::parser::StatementKind::Function(name, _, _) => {
+            format!("Function: {name}")
+        }
         crate::parser::StatementKind::Return(_) => "Return".to_string(),
         crate::parser::StatementKind::Import(_, _) => "Import".to_string(),
-        crate::parser::StatementKind::IncDec(_, x) if x == &true => "Increment".to_string(),
-        crate::parser::StatementKind::IncDec(_, _) => "Decrement".to_string(),
+        crate::parser::StatementKind::IncDec(_, true) => "Increment".to_string(),
+        crate::parser::StatementKind::IncDec(_, false) => "Decrement".to_string(),
+        crate::parser::StatementKind::Export(_) => "Export".to_string(),
     };
 
-    let _ = writeln!(output, "{}{}{}", prefix, branch, label);
+    let _ = writeln!(output, "{prefix}{branch}{label}");
 
     let child_prefix = format!("{}{}", prefix, if is_last { "    " } else { "│   " });
 
@@ -184,14 +184,14 @@ fn ast_pretty_statement(
             ast_pretty_expression(&expr.k, &child_prefix, true, "Value", output);
         }
 
-        crate::parser::StatementKind::VariableDeclaration(target, expr, _)
-        | crate::parser::StatementKind::ConstantDeclaration(target, expr, _)
+        crate::parser::StatementKind::VariableDeclaration(target, expr)
+        | crate::parser::StatementKind::ConstantDeclaration(target, expr)
         | crate::parser::StatementKind::Assignment(target, expr) => {
             ast_pretty_expression(&target.k, &child_prefix, false, "Target", output);
             ast_pretty_expression(&expr.k, &child_prefix, true, "Value", output);
         }
 
-        crate::parser::StatementKind::Block(_, statements, _) => {
+        crate::parser::StatementKind::Block(_, statements) => {
             for (i, stmt) in statements.iter().enumerate() {
                 ast_pretty_statement(&stmt.k, &child_prefix, i == statements.len() - 1, output);
             }
@@ -199,36 +199,43 @@ fn ast_pretty_statement(
 
         crate::parser::StatementKind::Loop(cond, stmt) => {
             ast_pretty_expression(&cond.k, &child_prefix, false, "Condition", output);
-            ast_pretty_statement(&stmt.k, &child_prefix, true, output);
+            ast_pretty_block(stmt, &child_prefix, true, "Body", output);
         }
 
         crate::parser::StatementKind::If(cond, stmt, els) => {
             ast_pretty_expression(&cond.k, &child_prefix, false, "Condition", output);
-            ast_pretty_statement(&stmt.k, &child_prefix, els.is_none(), output);
+
+            ast_pretty_block(stmt, &child_prefix, els.is_none(), "Then", output);
+
             if let Some(el) = els {
-                ast_pretty_statement(&el.k, &child_prefix, true, output);
+                ast_pretty_block(el, &child_prefix, true, "Else", output);
             }
         }
 
         crate::parser::StatementKind::Repeat(cond, target, stmt) => {
-            ast_pretty_expression(&cond.k, &child_prefix, false, "Count", output);
+            let has_target = target.is_some();
+
+            ast_pretty_expression(&cond.k, &child_prefix, !has_target, "Count", output);
+
             if let Some(target) = target {
-                ast_pretty_expression(&target.k, prefix, is_last, &label, output);
+                ast_pretty_expression(&target.k, &child_prefix, false, "Target", output);
             }
-            ast_pretty_statement(&stmt.k, &child_prefix, true, output);
+
+            ast_pretty_block(stmt, &child_prefix, true, "Body", output);
         }
 
-        crate::parser::StatementKind::Function(_, params, body, _) => {
+        crate::parser::StatementKind::Function(_, params, body) => {
             for (i, param) in params.iter().enumerate() {
                 ast_pretty_expression(
                     &param.k,
                     &child_prefix,
                     false,
-                    &format!("Param {i}").to_string(),
+                    &format!("Param {i}"),
                     output,
                 );
             }
-            ast_pretty_statement(&body.k, &child_prefix, true, output);
+
+            ast_pretty_block(body, &child_prefix, true, "Body", output);
         }
 
         crate::parser::StatementKind::Return(Some(value)) => {
@@ -236,8 +243,8 @@ fn ast_pretty_statement(
         }
 
         crate::parser::StatementKind::Import(name, oas) => {
-            let oas_is_some = oas.is_some();
-            ast_pretty_expression(&name.k, &child_prefix, !oas_is_some, "Path", output);
+            ast_pretty_expression(&name.k, &child_prefix, oas.is_none(), "Path", output);
+
             if let Some(a) = oas {
                 ast_pretty_expression(&a.k, &child_prefix, true, "As", output);
             }
@@ -247,14 +254,34 @@ fn ast_pretty_statement(
     }
 }
 
-pub fn ast_pretty_print(program: &crate::parser::Program) -> String {
-    let mut output = String::from("Program\n");
+fn ast_pretty_block(
+    program: &crate::parser::Program,
+    prefix: &str,
+    is_last: bool,
+    label: &str,
+    output: &mut String,
+) {
+    let branch = if is_last { "└── " } else { "├── " };
+
+    let _ = writeln!(output, "{prefix}{branch}{label}");
+
+    let child_prefix = format!("{}{}", prefix, if is_last { "    " } else { "│   " });
 
     for (i, stmt) in program.iter().enumerate() {
-        ast_pretty_statement(&stmt.k, "", i == program.len() - 1, &mut output);
+        ast_pretty_statement(&stmt.k, &child_prefix, i == program.len() - 1, output);
+    }
+}
+
+pub fn ast_pretty_print(program: &crate::parser::Program) -> String {
+    let mut out = String::new();
+
+    let _ = writeln!(out, "Program");
+
+    for (i, stmt) in program.iter().enumerate() {
+        ast_pretty_statement(&stmt.k, "", i == program.len() - 1, &mut out);
     }
 
-    output
+    out
 }
 
 fn type_pretty(ty: &crate::semantic::Type) -> String {
@@ -281,6 +308,24 @@ fn type_pretty(ty: &crate::semantic::Type) -> String {
     }
 }
 
+fn typed_ast_branch(prefix: &str, is_last: bool) -> String {
+    format!("{}{}", prefix, if is_last { "└── " } else { "├── " })
+}
+
+fn typed_ast_child_prefix(prefix: &str, is_last: bool) -> String {
+    format!("{}{}", prefix, if is_last { "    " } else { "│   " })
+}
+
+fn typed_ast_pretty_leaf(prefix: &str, is_last: bool, label: &str, output: &mut String) {
+    let _ = writeln!(
+        output,
+        "{}{}{}",
+        prefix,
+        if is_last { "└── " } else { "├── " },
+        label
+    );
+}
+
 fn typed_ast_pretty_expression(
     expr: &crate::semantic::TypedExpression,
     prefix: &str,
@@ -288,73 +333,80 @@ fn typed_ast_pretty_expression(
     label: &str,
     output: &mut String,
 ) {
-    let branch = if is_last { "└── " } else { "├── " };
-    let _ = writeln!(output, "{}{}{}", prefix, branch, label);
+    let _ = writeln!(
+        output,
+        "{}{}{}",
+        prefix,
+        typed_ast_branch(prefix, is_last)
+            .strip_prefix(prefix)
+            .unwrap(),
+        label
+    );
 
-    let child_prefix = format!("{}{}", prefix, if is_last { "    " } else { "│   " });
+    let child_prefix = typed_ast_child_prefix(prefix, is_last);
 
     match &expr.k {
         crate::semantic::TypedExpressionKind::Error => {
-            let _ = writeln!(output, "{}└── Error", child_prefix);
+            typed_ast_pretty_leaf(&child_prefix, true, "Error", output);
         }
 
         crate::semantic::TypedExpressionKind::Atom(token) => {
-            let _ = writeln!(
+            typed_ast_pretty_leaf(
+                &child_prefix,
+                true,
+                &format!("{:?}: {:?} : {}", token.t, token.v, type_pretty(&expr.t)),
                 output,
-                "{}└── {:?}: {:?} : {}",
-                child_prefix,
-                token.t,
-                token.v,
-                type_pretty(&expr.t)
             );
         }
 
         crate::semantic::TypedExpressionKind::Binary(lhs, op, rhs) => {
-            let _ = writeln!(
+            typed_ast_pretty_leaf(
+                &child_prefix,
+                false,
+                &format!("Operator: {:?} : {}", op.v, type_pretty(&expr.t)),
                 output,
-                "{}├── Operator: {:?} : {}",
-                child_prefix,
-                op.v,
-                type_pretty(&expr.t)
             );
 
             typed_ast_pretty_expression(lhs, &child_prefix, false, "Left", output);
-
             typed_ast_pretty_expression(rhs, &child_prefix, true, "Right", output);
         }
 
         crate::semantic::TypedExpressionKind::Unary(op, rhs) => {
-            let _ = writeln!(
+            typed_ast_pretty_leaf(
+                &child_prefix,
+                false,
+                &format!("Operator: {:?} : {}", op.v, type_pretty(&expr.t)),
                 output,
-                "{}├── Operator: {:?} : {}",
-                child_prefix,
-                op.v,
-                type_pretty(&expr.t)
             );
 
             typed_ast_pretty_expression(rhs, &child_prefix, true, "Right", output);
         }
 
         crate::semantic::TypedExpressionKind::Array(elements) => {
-            let _ = writeln!(output, "{}├── Type: {}", child_prefix, type_pretty(&expr.t));
+            typed_ast_pretty_leaf(
+                &child_prefix,
+                elements.is_empty(),
+                &format!("Type: {}", type_pretty(&expr.t)),
+                output,
+            );
 
             for (i, element) in elements.iter().enumerate() {
                 typed_ast_pretty_expression(
                     element,
                     &child_prefix,
                     i == elements.len() - 1,
-                    &format!("Element {}", i),
+                    &format!("Element {i}"),
                     output,
                 );
             }
         }
 
         crate::semantic::TypedExpressionKind::Call(target, params) => {
-            let _ = writeln!(
+            typed_ast_pretty_leaf(
+                &child_prefix,
+                false,
+                &format!("Return type: {}", type_pretty(&expr.t)),
                 output,
-                "{}├── Return type: {}",
-                child_prefix,
-                type_pretty(&expr.t)
             );
 
             typed_ast_pretty_expression(target, &child_prefix, params.is_empty(), "Callee", output);
@@ -364,31 +416,61 @@ fn typed_ast_pretty_expression(
                     param,
                     &child_prefix,
                     i == params.len() - 1,
-                    &format!("Param {}", i),
+                    &format!("Param {i}"),
                     output,
                 );
             }
         }
 
         crate::semantic::TypedExpressionKind::Index(target, index) => {
-            let _ = writeln!(output, "{}├── Type: {}", child_prefix, type_pretty(&expr.t));
+            typed_ast_pretty_leaf(
+                &child_prefix,
+                false,
+                &format!("Type: {}", type_pretty(&expr.t)),
+                output,
+            );
 
             typed_ast_pretty_expression(target, &child_prefix, false, "Target", output);
-
             typed_ast_pretty_expression(index, &child_prefix, true, "Index", output);
         }
 
         crate::semantic::TypedExpressionKind::Property(object, property) => {
-            let _ = writeln!(output, "{}├── Type: {}", child_prefix, type_pretty(&expr.t));
+            typed_ast_pretty_leaf(
+                &child_prefix,
+                false,
+                &format!("Type: {}", type_pretty(&expr.t)),
+                output,
+            );
 
             typed_ast_pretty_expression(object, &child_prefix, false, "Object", output);
-
             typed_ast_pretty_expression(property, &child_prefix, true, "Property", output);
         }
 
-        crate::semantic::TypedExpressionKind::Debug(expr) => {
-            typed_ast_pretty_expression(expr, &child_prefix, true, "Expression", output);
+        crate::semantic::TypedExpressionKind::Debug(inner) => {
+            typed_ast_pretty_expression(inner, &child_prefix, true, "Expression", output);
         }
+    }
+}
+
+fn typed_ast_pretty_block(
+    statements: &[crate::semantic::TypedStatement],
+    prefix: &str,
+    is_last: bool,
+    label: &str,
+    output: &mut String,
+) {
+    let _ = writeln!(
+        output,
+        "{}{}{}",
+        prefix,
+        if is_last { "└── " } else { "├── " },
+        label
+    );
+
+    let child_prefix = typed_ast_child_prefix(prefix, is_last);
+
+    for (i, stmt) in statements.iter().enumerate() {
+        typed_ast_pretty_statement(stmt, &child_prefix, i == statements.len() - 1, output);
     }
 }
 
@@ -398,110 +480,118 @@ fn typed_ast_pretty_statement(
     is_last: bool,
     output: &mut String,
 ) {
-    let branch = if is_last { "└── " } else { "├── " };
+    use crate::semantic::TypedStatementKind as S;
 
     let label = match &stmt.k {
-        //crate::semantic::TypedStatementKind::None => "None".to_string(),
-        //crate::semantic::TypedStatementKind::End => "End".to_string(),
-        crate::semantic::TypedStatementKind::Error => "Error".to_string(),
+        S::Error => "Error".to_string(),
 
-        crate::semantic::TypedStatementKind::Block(name, _) => match name {
-            Some(name) => format!("Namespace: {}", name),
-            None => "Block".to_string(),
-        },
+        S::Block(name, _) => name
+            .as_ref()
+            .map(|name| format!("Namespace: {name}"))
+            .unwrap_or_else(|| "Block".to_string()),
 
-        crate::semantic::TypedStatementKind::VariableDeclaration(_, _) => {
-            "VariableDeclaration".to_string()
+        S::VariableDeclaration(_, _) => "VariableDeclaration".to_string(),
+        S::ConstantDeclaration(_, _) => "ConstantDeclaration".to_string(),
+        S::Assignment(_, _) => "Assignment".to_string(),
+        S::Evaluation(_) => "Expression".to_string(),
+        S::Loop(_, _) => "Loop".to_string(),
+        S::If(_, _, _) => "If".to_string(),
+        S::Repeat(_, _, _) => "Repeat".to_string(),
+        S::Break => "Break".to_string(),
+        S::Continue => "Continue".to_string(),
+
+        S::Function(name, _, _, ty) => {
+            format!("Function: {name} -> {}", type_pretty(ty))
         }
 
-        crate::semantic::TypedStatementKind::ConstantDeclaration(_, _) => {
-            "ConstantDeclaration".to_string()
+        S::Return(_) => "Return".to_string(),
+
+        S::IncDec(_, true, is_int) => {
+            format!("Increment ({})", if *is_int { "int" } else { "float" })
         }
 
-        crate::semantic::TypedStatementKind::Assignment(_, _) => "Assignment".to_string(),
-        crate::semantic::TypedStatementKind::Evaluation(_) => "Expression".to_string(),
-        crate::semantic::TypedStatementKind::Loop(_, _) => "Loop".to_string(),
-        crate::semantic::TypedStatementKind::If(_, _, _) => "If".to_string(),
-        crate::semantic::TypedStatementKind::Repeat(_, _, _) => "Repeat".to_string(),
-        crate::semantic::TypedStatementKind::Break => "Break".to_string(),
-        crate::semantic::TypedStatementKind::Continue => "Continue".to_string(),
-        crate::semantic::TypedStatementKind::Function(name, _, _, return_value) => {
-            format!("Function -> {:?}: {}", return_value, name)
+        S::IncDec(_, false, is_int) => {
+            format!("Decrement ({})", if *is_int { "int" } else { "float" })
         }
-        crate::semantic::TypedStatementKind::Return(_) => "Return".to_string(),
-        crate::semantic::TypedStatementKind::IncDec(_, x, _) if x == &true => {
-            "Increment".to_string()
-        }
-        crate::semantic::TypedStatementKind::IncDec(_, _, _) => "Decrement".to_string(),
     };
 
-    let _ = writeln!(output, "{}{}{}", prefix, branch, label);
+    let _ = writeln!(
+        output,
+        "{}{}{}",
+        prefix,
+        if is_last { "└── " } else { "├── " },
+        label
+    );
 
-    let child_prefix = format!("{}{}", prefix, if is_last { "    " } else { "│   " });
+    let child_prefix = typed_ast_child_prefix(prefix, is_last);
 
     match &stmt.k {
-        crate::semantic::TypedStatementKind::Evaluation(expr) => {
+        S::Evaluation(expr) => {
             typed_ast_pretty_expression(expr, &child_prefix, true, "Value", output);
         }
 
-        crate::semantic::TypedStatementKind::VariableDeclaration(target, expr)
-        | crate::semantic::TypedStatementKind::ConstantDeclaration(target, expr)
-        | crate::semantic::TypedStatementKind::Assignment(target, expr) => {
+        S::VariableDeclaration(target, expr)
+        | S::ConstantDeclaration(target, expr)
+        | S::Assignment(target, expr) => {
             typed_ast_pretty_expression(target, &child_prefix, false, "Target", output);
-
             typed_ast_pretty_expression(expr, &child_prefix, true, "Value", output);
         }
 
-        crate::semantic::TypedStatementKind::Block(_, statements) => {
+        S::Block(_, statements) => {
             for (i, stmt) in statements.iter().enumerate() {
                 typed_ast_pretty_statement(stmt, &child_prefix, i == statements.len() - 1, output);
             }
         }
 
-        crate::semantic::TypedStatementKind::Loop(cond, body) => {
+        S::Loop(cond, body) => {
             typed_ast_pretty_expression(cond, &child_prefix, false, "Condition", output);
-
-            typed_ast_pretty_statement(body, &child_prefix, true, output);
+            typed_ast_pretty_block(body, &child_prefix, true, "Body", output);
         }
 
-        crate::semantic::TypedStatementKind::If(cond, body, els) => {
+        S::If(cond, body, els) => {
             typed_ast_pretty_expression(cond, &child_prefix, false, "Condition", output);
 
-            typed_ast_pretty_statement(body, &child_prefix, els.is_none(), output);
+            typed_ast_pretty_block(body, &child_prefix, els.is_none(), "Then", output);
 
             if let Some(els) = els {
-                typed_ast_pretty_statement(els, &child_prefix, true, output);
+                typed_ast_pretty_block(els, &child_prefix, true, "Else", output);
             }
         }
 
-        crate::semantic::TypedStatementKind::Repeat(count, target, body) => {
-            typed_ast_pretty_expression(count, &child_prefix, target.is_none(), "Count", output);
+        S::Repeat(count, target, body) => {
+            let has_target = target.is_some();
+
+            typed_ast_pretty_expression(count, &child_prefix, !has_target, "Count", output);
 
             if let Some(target) = target {
                 typed_ast_pretty_expression(target, &child_prefix, false, "Target", output);
             }
 
-            typed_ast_pretty_statement(body, &child_prefix, true, output);
+            typed_ast_pretty_block(body, &child_prefix, true, "Body", output);
         }
 
-        crate::semantic::TypedStatementKind::Function(_, params, body, _) => {
+        S::Function(_, params, body, _) => {
+            let has_body = true;
+
             for (i, param) in params.iter().enumerate() {
                 typed_ast_pretty_expression(
                     param,
                     &child_prefix,
-                    false,
-                    &format!("Param {}", i),
+                    i == params.len() - 1 && !has_body,
+                    &format!("Param {i}"),
                     output,
                 );
             }
 
-            for (i, stmt) in body.iter().enumerate() {
-                typed_ast_pretty_statement(stmt, &child_prefix, i == body.len() - 1, output);
-            }
+            typed_ast_pretty_block(body, &child_prefix, true, "Body", output);
         }
 
-        crate::semantic::TypedStatementKind::Return(Some(value)) => {
+        S::Return(Some(value)) => {
             typed_ast_pretty_expression(value, &child_prefix, true, "Value", output);
+        }
+
+        S::IncDec(target, _, _) => {
+            typed_ast_pretty_expression(target, &child_prefix, true, "Target", output);
         }
 
         _ => {}
@@ -517,7 +607,6 @@ pub fn typed_ast_pretty_print(program: &crate::semantic::TypedProgram) -> String
 
     output
 }
-
 fn print_ir_consts(output: &mut String, consts: &[crate::ir::Value]) {
     let _ = writeln!(output, "Constants: ");
 
