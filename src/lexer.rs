@@ -187,11 +187,27 @@ impl Lexer {
                 self.advance();
             }
         } else {
-            while !(self.current() == Some('*') && self.peek() == Some('/')) {
+            let mut next = self.current();
+            let mut peeked = self.peek();
+
+            while !(next == Some('*') && peeked == Some('/')) {
+                if next.is_none() {
+                    fatal!(
+                        "Comment Went Into EOF",
+                        self.source_id,
+                        self.index,
+                        self.index,
+                        "Make sure to close the block comment with */"
+                    );
+                }
+
+                next = peeked;
+                peeked = self.peek();
                 self.advance();
             }
+
             self.advance(); // onto /
-            self.advance(); // onto \n
+            self.advance(); // past /
         }
 
         self.mode = LexerMode::Normal;
